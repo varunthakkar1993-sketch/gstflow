@@ -180,6 +180,12 @@ export default function Page() {
               If you want the specific app named on the receipt, pick it from the payment mode dropdown
               above. Otherwise plain &ldquo;UPI&rdquo; is correct and is what most accountants prefer.
             </p>
+            <p className="mt-3">
+              There are also versions pre-set for each app, with help on finding the transaction ID:{" "}
+              <a className="text-[#2563eb] underline" href="/gpay-receipt-generator">GPay receipt generator</a>,{" "}
+              <a className="text-[#2563eb] underline" href="/phonepe-receipt-generator">PhonePe receipt generator</a> and{" "}
+              <a className="text-[#2563eb] underline" href="/paytm-receipt-generator">Paytm receipt generator</a>.
+            </p>
 
             <h2 className="mt-10 text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">
               What a good payment receipt includes
@@ -253,7 +259,7 @@ export default function Page() {
               Create a free account to match every payment to its invoice, keep your receipt numbers in one
               unbroken series, and send receipts the moment you are paid.
             </p>
-            <a href="/signup" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
+            <a href="/signup?from=payment_receipt" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
               Create your free account
             </a>
           </div>

@@ -45,6 +45,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: 'https://paavti.com/gpay-receipt-generator',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: 'https://paavti.com/phonepe-receipt-generator',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: 'https://paavti.com/paytm-receipt-generator',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: 'https://paavti.com/gst-rate-finder',
       lastModified: new Date(),
       changeFrequency: 'monthly',

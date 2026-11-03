@@ -51,15 +51,19 @@ function inWords(num: number): string {
   return words + " only";
 }
 
-export default function PaymentReceiptGenerator() {
+export default function PaymentReceiptGenerator({
+  defaultMode = "UPI",
+  source = "payment_receipt_generator",
+}: { defaultMode?: string; source?: string } = {}) {
   const [from, setFrom] = useState({ name: "Sharma Traders", gstin: "27ABCDE1234F1Z5" });
   const [payer, setPayer] = useState("Verma Enterprises");
   const [meta, setMeta] = useState({ number: "RCP-2026-014", date: "" });
   const [amount, setAmount] = useState(25960);
-  const [mode, setMode] = useState("UPI");
+  const [mode, setMode] = useState(defaultMode);
   const [against, setAgainst] = useState("INV-2026-014");
   const [notes, setNotes] = useState("Payment received in full against the above invoice.");
   const [downloading, setDownloading] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
 
   useEffect(() => {
     if (!meta.date) {
@@ -151,8 +155,9 @@ export default function PaymentReceiptGenerator() {
       doc.text("Generated with Paavti - paavti.com", W / 2, 812, { align: "center" });
 
       doc.save(`${meta.number || "payment-receipt"}.pdf`);
+      setDownloaded(true);
       posthog.capture("receipt_pdf_downloaded", {
-        source: "payment_receipt_generator",
+        source,
         amount,
         mode,
       });
@@ -269,7 +274,7 @@ export default function PaymentReceiptGenerator() {
           <button onClick={downloadPdf} disabled={downloading} className="rounded-lg bg-[#2563eb] px-5 py-2.5 font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
             {downloading ? "Preparing…" : "⬇ Download PDF (free)"}
           </button>
-          <a href="/signup" onClick={() => posthog.capture("signup_cta_clicked", { source: "payment_receipt_generator", cta: "save_and_manage" })}
+          <a href={`/signup?from=${source}`} onClick={() => posthog.capture("signup_cta_clicked", { source, cta: "save_and_manage" })}
             className="rounded-lg border-[1.5px] border-[#2563eb] bg-white px-5 py-2.5 font-semibold text-[#2563eb] hover:bg-[#eff4ff]">
             🔒 Save &amp; track payments →
           </a>
@@ -277,6 +282,18 @@ export default function PaymentReceiptGenerator() {
         <p className="mt-2 text-[12.5px] text-slate-500">
           Downloading is free &amp; unlimited. A free account lets you track which invoices are paid and send receipts automatically.
         </p>
+        {downloaded ? (
+          <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4">
+            <p className="text-sm font-bold text-[#0f1f5c]">Receipt downloaded. Want the next one numbered for you?</p>
+            <p className="mt-1 text-[13px] text-slate-600">
+              Save this receipt to a free account. Paavti keeps your receipt numbers in one series and marks the invoice as paid.
+            </p>
+            <a href={`/signup?from=${source}`} onClick={() => posthog.capture("signup_cta_clicked", { source, cta: "post_download" })}
+              className="mt-3 inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
+              Create a free account →
+            </a>
+          </div>
+        ) : null}
       </div>
     </div>
   );

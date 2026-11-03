@@ -9,9 +9,9 @@ import SiteFooter from "../components/SiteFooter";
  */
 
 export const metadata: Metadata = {
-  title: "Free Online Quotation Maker & Generator (India) | Paavti",
+  title: "Free Quotation Maker Online, No Login (GST + PDF) | Paavti",
   description:
-    "Make a quotation online free, no login needed. Add items, GST and validity, then download a clean PDF. Quotation maker for Indian freelancers & small businesses.",
+    "Make a professional quotation in 60 seconds. Free, no login, no watermark. Add items and GST, set validity, download a PDF and send it on WhatsApp or email.",
   keywords: [
     "quotation maker",
     "online quotation maker",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: "https://paavti.com/quotation-generator" },
   openGraph: {
-    title: "Free Online Quotation Maker & Generator | Paavti",
+    title: "Free Quotation Maker Online, No Login | Paavti",
     description:
       "Create a professional quotation online in under a minute. Free, no login needed.",
     url: "https://paavti.com/quotation-generator",

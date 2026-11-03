@@ -24,6 +24,9 @@ import posthog from "posthog-js";
 
 const TOOLS: Record<string, string> = {
   "/payment-receipt-generator": "payment_receipt",
+  "/gpay-receipt-generator": "payment_receipt",
+  "/phonepe-receipt-generator": "payment_receipt",
+  "/paytm-receipt-generator": "payment_receipt",
   "/quotation-generator": "quotation",
   "/gstin-validator": "gstin_validator",
   "/gst-invoice-generator": "gst_invoice",
