@@ -37,6 +37,11 @@ const TOOLS: Record<string, string> = {
   "/tools": "tools_index",
 };
 
+// Tools whose page already handles signup at the download step (the receipt
+// tool gates Download/Share behind a free account). The generic prompt would
+// cover that box, so it is never shown on these pages.
+const SELF_GATED_TOOLS = new Set(["payment_receipt"]);
+
 type Prompt = { title: string; body: string; cta: string };
 
 const PROMPTS: Record<string, Prompt> = {
@@ -148,7 +153,7 @@ export default function FunnelTracker() {
       posthog.capture("tool_downloaded", { tool });
       onInteract();
 
-      if (isSignedIn()) return;
+      if (isSignedIn() || SELF_GATED_TOOLS.has(tool)) return;
       try {
         if (sessionStorage.getItem(`paavti_prompt_dismissed_${tool}`)) return;
       } catch {
@@ -182,7 +187,7 @@ export default function FunnelTracker() {
     }
   }, [tool]);
 
-  if (!showPrompt || !tool) return null;
+  if (!showPrompt || !tool || SELF_GATED_TOOLS.has(tool)) return null;
 
   const prompt = PROMPTS[tool] || DEFAULT_PROMPT;
 

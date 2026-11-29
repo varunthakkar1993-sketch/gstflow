@@ -1,13 +1,23 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../../../lib/firebase';
 import posthog from 'posthog-js';
+import { getNextPath, authSwitchHref } from '../../../lib/next-url';
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [switchHref, setSwitchHref] = useState('/signup');
+  const [sub, setSub] = useState('Log in to manage your business');
+  useEffect(() => {
+    // Read the query string after mount so server and client HTML match.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSwitchHref(authSwitchHref('/signup'));
+    if (getNextPath('').includes('receipt-generator')) setSub('Log in to download your receipt. It is saved and waiting.');
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -16,7 +26,7 @@ export default function Login() {
       const credential = await signInWithEmailAndPassword(auth, email, password);
       posthog.identify(credential.user.uid, { email });
       posthog.capture('user_logged_in', { email });
-      window.location.href = '/dashboard';
+      window.location.href = getNextPath();
     } catch (err: any) {
       posthog.captureException(err);
       setError('Invalid email or password');
@@ -32,7 +42,7 @@ export default function Login() {
       const credential = await signInWithPopup(auth, new GoogleAuthProvider());
       posthog.identify(credential.user.uid, { email: credential.user.email });
       posthog.capture('user_logged_in', { method: 'google', email: credential.user.email });
-      window.location.href = '/dashboard';
+      window.location.href = getNextPath();
     } catch (err: any) {
       if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
         posthog.captureException(err);
@@ -73,7 +83,7 @@ export default function Login() {
       <div className="auth-card">
         <div className="auth-card-logo">Paav<span>ti</span></div>
         <h2 className="auth-card-title">Welcome back</h2>
-        <p className="auth-card-sub">Log in to manage your business</p>
+        <p className="auth-card-sub">{sub}</p>
         <form onSubmit={handleLogin}>
           <div className="auth-field">
             <label>Email</label>
@@ -94,7 +104,7 @@ export default function Login() {
           Continue with Google
         </button>
         <p className="auth-footer">
-          Don&apos;t have an account? <a href="/signup">Sign up free</a>
+          Don&apos;t have an account? <a href={switchHref}>Sign up free</a>
         </p>
         <div className="auth-trust">
           <div className="auth-trust-item"><div className="auth-trust-dot"></div> No credit card required</div>

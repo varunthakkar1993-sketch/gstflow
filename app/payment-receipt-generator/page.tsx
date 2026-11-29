@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import PaymentReceiptGenerator from "./PaymentReceiptGenerator";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
+import ReceiptAppLinks from "../components/ReceiptAppLinks";
 
 /**
  * /payment-receipt-generator: free payment / money receipt generator.
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Free UPI Payment Receipt Generator Online | Paavti",
     description:
-      "Create a UPI, bank transfer or cash payment receipt in under a minute. Free, no login needed.",
+      "Create a UPI, bank transfer or cash payment receipt in under a minute. Free, with GPay, PhonePe and Paytm versions.",
     url: "https://paavti.com/payment-receipt-generator",
     siteName: "Paavti",
     locale: "en_IN",
@@ -60,7 +61,11 @@ const faqs = [
   },
   {
     q: "Is this payment receipt generator free?",
-    a: "Yes. You can create and download payment receipts for free with no watermark and no login. A free Paavti account additionally lets you track which invoices are paid and match receipts to them.",
+    a: "Yes. Filling in and previewing a receipt is free with no signup. To download or share the PDF you create a free account, which takes about 30 seconds and needs no card. The account also numbers your receipts in one series and tracks which invoices are paid.",
+  },
+  {
+    q: "Why does every receipt say \"for genuine payments only\"?",
+    a: "A receipt is the recipient's acknowledgement that money actually arrived. The line makes that clear to whoever reads it, and the Made with Paavti credit shows where it was created. Only issue a receipt for a payment you have really received.",
   },
   {
     q: "Can I use this for cash, cheque or bank transfer?",
@@ -111,7 +116,7 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · No login required
+              Free · Preview without signing up
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
               UPI Payment Receipt Generator
@@ -120,6 +125,7 @@ export default function Page() {
               Send proof of payment in under a minute. Enter the amount, payer and mode, then download a
               clean PDF receipt. Works for UPI, GPay, PhonePe, Paytm, cash, cheque and bank transfer.
             </p>
+            <ReceiptAppLinks current="/payment-receipt-generator" />
           </div>
         </section>
 
