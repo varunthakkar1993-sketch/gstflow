@@ -38,9 +38,10 @@ const TOOLS: Record<string, string> = {
 };
 
 // Tools whose page already handles signup at the download step (the receipt
-// tool gates Download/Share behind a free account). The generic prompt would
+// tool gates Download/Share behind a free account; the quotation tool shows an
+// inline account card after Download/Share). The generic prompt would
 // cover that box, so it is never shown on these pages.
-const SELF_GATED_TOOLS = new Set(["payment_receipt"]);
+const SELF_GATED_TOOLS = new Set(["payment_receipt", "quotation"]);
 
 type Prompt = { title: string; body: string; cta: string };
 
