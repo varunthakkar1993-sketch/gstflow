@@ -139,6 +139,7 @@ export default function AppReceiptLanding({ c }: { c: AppReceiptConfig }) {
               ))}
               <li><a className="text-[#2563eb] underline" href="/rent-receipt-generator">Rent receipt generator</a>, HRA-ready rent receipts</li>
               <li><a className="text-[#2563eb] underline" href="/gst-invoice-generator">GST invoice generator</a>, for the invoice the payment settles</li>
+              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Quotation generator</a>, to send a free quotation before the job</li>
             </ul>
           </div>
         </section>

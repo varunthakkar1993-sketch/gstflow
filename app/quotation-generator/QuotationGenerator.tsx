@@ -5,13 +5,17 @@ import posthog from "posthog-js";
 
 /**
  * Free Quotation / Estimate Generator (client-side only, no DB).
- * Anonymous visitors create and download a quotation PDF for free (SEO magnet).
- * "Save & send" links to /signup where account features apply.
- * Uses your existing `jspdf` (dynamically imported).
+ * Anonymous visitors create, download and share a quotation for free, with no
+ * login: "quotation maker online free without login" is one of the queries
+ * this page ranks for, so the PDF itself is never gated. Every PDF and share
+ * carries a "Made with Paavti" line. After a download, an inline card (not a
+ * popup) offers the free account: save clients, convert quote to invoice.
+ * FunnelTracker's generic save prompt is suppressed on this page for that reason.
  */
 
 type Item = { id: number; desc: string; qty: number; rate: number; gst: number };
 const GST_SLABS = [0, 5, 12, 18, 28];
+const PAGE_URL = "https://paavti.com/quotation-generator";
 
 const inr = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,8 +23,8 @@ const rs = (n: number) =>
   "Rs. " + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function QuotationGenerator() {
-  const [from, setFrom] = useState({ name: "Rao Design Studio", gstin: "29ABCDE1234F1Z5" });
-  const [to, setTo] = useState({ name: "Nimbus Tech Pvt Ltd" });
+  const [from, setFrom] = useState({ name: "Rao Design Studio", gstin: "29ABCDE1234F1Z5", phone: "" });
+  const [to, setTo] = useState({ name: "Nimbus Tech Pvt Ltd", address: "" });
   const [meta, setMeta] = useState({ number: "QTN-2026-014", date: "", valid: "" });
   const [items, setItems] = useState<Item[]>([
     { id: 1, desc: "Logo & brand identity design", qty: 1, rate: 25000, gst: 18 },
@@ -28,6 +32,7 @@ export default function QuotationGenerator() {
   ]);
   const [notes, setNotes] = useState("50% advance to start, balance on delivery. Quotation valid for 15 days.");
   const [downloading, setDownloading] = useState(false);
+  const [done, setDone] = useState<null | "download" | "share">(null);
   const idRef = useRef(3);
 
   // client-only dates to avoid hydration mismatch
@@ -79,10 +84,13 @@ export default function QuotationGenerator() {
       doc.setTextColor(255, 255, 255);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(18);
-      doc.text(from.name || "Your Business", M, 42);
+      doc.text(from.name || "Your Business", M, 40);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
-      doc.text(`GSTIN: ${from.gstin || "-"}`, M, 60);
+      const sub = [from.gstin ? `GSTIN: ${from.gstin}` : "", from.phone ? `Ph: ${from.phone}` : ""]
+        .filter(Boolean)
+        .join("   ");
+      if (sub) doc.text(sub, M, 60);
       doc.setFontSize(9);
       doc.text("QUOTATION", W - M, 34, { align: "right" });
       doc.setFont("helvetica", "bold");
@@ -92,7 +100,6 @@ export default function QuotationGenerator() {
       doc.setFontSize(9);
       doc.text(meta.date, W - M, 68, { align: "right" });
 
-      doc.setTextColor(...navy);
       let y = 130;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
@@ -104,6 +111,13 @@ export default function QuotationGenerator() {
       doc.setFontSize(11);
       doc.text(to.name || "Client", M, y + 16);
       doc.text(meta.valid || "-", W - M, y + 16, { align: "right" });
+      if (to.address) {
+        doc.setFontSize(9);
+        doc.setTextColor(90, 90, 100);
+        const addr = doc.splitTextToSize(to.address, 300).slice(0, 3);
+        doc.text(addr, M, y + 30);
+        y += addr.length * 11;
+      }
 
       y += 50;
       doc.setFillColor(248, 250, 252);
@@ -164,11 +178,17 @@ export default function QuotationGenerator() {
         doc.text(doc.splitTextToSize(notes, W - 2 * M), M, y + 15);
       }
 
-      doc.setTextColor(170, 174, 185);
+      // "Made with Paavti" footer, linked
+      doc.setDrawColor(230, 232, 238);
+      doc.line(M, 796, W - M, 796);
+      doc.setTextColor(150, 154, 165);
+      doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
-      doc.text("Generated with Paavti - paavti.com", W / 2, 812, { align: "center" });
+      const foot = "Made with Paavti  |  Free quotation maker at paavti.com";
+      doc.textWithLink(foot, (W - doc.getTextWidth(foot)) / 2, 812, { url: PAGE_URL });
 
       doc.save(`${meta.number || "quotation"}.pdf`);
+      setDone("download");
       posthog.capture("quotation_pdf_downloaded", {
         source: "quotation_generator",
         total,
@@ -179,8 +199,23 @@ export default function QuotationGenerator() {
     }
   }
 
+  function shareWhatsApp() {
+    const lines = [
+      `*Quotation ${meta.number}* from ${from.name || "us"}`,
+      `For: ${to.name || "-"}`,
+      ...items.map((it) => `• ${it.desc}: ${it.qty} x ${rs(it.rate)} + ${it.gst}% GST`),
+      `*Total: ${rs(total)}*`,
+      meta.valid ? `Valid until ${meta.valid}` : "",
+      notes ? `\n${notes}` : "",
+      `\nMade with Paavti, free quotation maker: ${PAGE_URL}`,
+    ].filter(Boolean);
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
+    setDone((d) => d ?? "share");
+    posthog.capture("quotation_whatsapp_shared", { source: "quotation_generator", total, item_count: items.length });
+  }
+
   const field =
-    "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
+    "w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
   const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
 
   return (
@@ -194,7 +229,17 @@ export default function QuotationGenerator() {
           </div>
           <div>
             <label className={label}>Your GSTIN (optional)</label>
-            <input className={field} value={from.gstin} onChange={(e) => setFrom({ ...from, gstin: e.target.value })} />
+            <input className={field} value={from.gstin} onChange={(e) => setFrom({ ...from, gstin: e.target.value.toUpperCase() })} />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className={label}>Your phone (optional)</label>
+            <input className={field} inputMode="tel" placeholder="98XXXXXXXX" value={from.phone} onChange={(e) => setFrom({ ...from, phone: e.target.value })} />
+          </div>
+          <div>
+            <label className={label}>Quotation number</label>
+            <input className={field} value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
@@ -207,6 +252,8 @@ export default function QuotationGenerator() {
             <input type="date" className={field} value={meta.valid} onChange={(e) => setMeta({ ...meta, valid: e.target.value })} />
           </div>
         </div>
+        <label className={label}>Client address (optional)</label>
+        <input className={field} value={to.address} onChange={(e) => setTo({ ...to, address: e.target.value })} />
 
         <h3 className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Items</h3>
         <div className="mb-1 grid grid-cols-[2fr_0.8fr_1fr_1fr_auto] gap-2 px-1 text-[11px] font-semibold uppercase text-slate-400">
@@ -239,7 +286,8 @@ export default function QuotationGenerator() {
           <div className="flex items-start justify-between bg-[#0f1f5c] px-5 py-4 text-white">
             <div>
               <h4 className="text-xl font-bold">{from.name || "Your Business"}</h4>
-              <div className="text-xs opacity-80">GSTIN: {from.gstin || "-"}</div>
+              {from.gstin ? <div className="text-xs opacity-80">GSTIN: {from.gstin}</div> : null}
+              {from.phone ? <div className="text-xs opacity-80">Ph: {from.phone}</div> : null}
             </div>
             <div className="text-right">
               <div className="text-xs opacity-80">QUOTATION</div>
@@ -252,35 +300,38 @@ export default function QuotationGenerator() {
               <div className="text-[12.5px] text-slate-700">
                 <div className="text-[11px] uppercase text-slate-400">Quotation for</div>
                 {to.name || "Client"}
+                {to.address ? <div className="text-[11.5px] text-slate-500">{to.address}</div> : null}
               </div>
               <div className="text-right text-[12.5px] text-slate-700">
                 <div className="text-[11px] uppercase text-slate-400">Valid until</div>
                 {meta.valid || "-"}
               </div>
             </div>
-            <table className="w-full border-collapse text-[12.5px]">
-              <thead>
-                <tr className="bg-slate-50 text-[11px] uppercase text-slate-400">
-                  <th className="border-b border-slate-200 px-2 py-1.5 text-left">Item</th>
-                  <th className="border-b border-slate-200 px-2 py-1.5 text-right">Qty</th>
-                  <th className="border-b border-slate-200 px-2 py-1.5 text-right">Rate</th>
-                  <th className="border-b border-slate-200 px-2 py-1.5 text-right">GST</th>
-                  <th className="border-b border-slate-200 px-2 py-1.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((it) => (
-                  <tr key={it.id}>
-                    <td className="border-b border-slate-100 px-2 py-1.5">{it.desc}</td>
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.qty}</td>
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr(it.rate)}</td>
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.gst}%</td>
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr((it.qty || 0) * (it.rate || 0))}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="bg-slate-50 text-[11px] uppercase text-slate-400">
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-left">Item</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-right">Qty</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-right">Rate</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-right">GST</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-right">Amount</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="ml-auto mt-3 w-60 text-[13px]">
+                </thead>
+                <tbody>
+                  {items.map((it) => (
+                    <tr key={it.id}>
+                      <td className="border-b border-slate-100 px-2 py-1.5">{it.desc}</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.qty}</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr(it.rate)}</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.gst}%</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr((it.qty || 0) * (it.rate || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="ml-auto mt-3 w-60 max-w-full text-[13px]">
               <div className="flex justify-between py-1"><span>Subtotal</span><span>{inr(subtotal)}</span></div>
               <div className="flex justify-between py-1"><span>GST</span><span>{inr(tax)}</span></div>
               <div className="mt-1.5 flex justify-between border-t-2 border-[#0f1f5c] pt-2 text-base font-extrabold text-[#2563eb]">
@@ -293,6 +344,9 @@ export default function QuotationGenerator() {
                 {notes}
               </div>
             ) : null}
+            <div className="mt-4 border-t border-slate-100 pt-2 text-center text-[10.5px] text-slate-400">
+              Made with Paavti · Free quotation maker at paavti.com
+            </div>
           </div>
         </div>
 
@@ -300,14 +354,40 @@ export default function QuotationGenerator() {
           <button onClick={downloadPdf} disabled={downloading} className="rounded-lg bg-[#2563eb] px-5 py-2.5 font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
             {downloading ? "Preparing…" : "⬇ Download PDF (free)"}
           </button>
-          <a href="/signup" onClick={() => posthog.capture("signup_cta_clicked", { source: "quotation_generator", cta: "save_and_send" })}
-            className="rounded-lg border-[1.5px] border-[#2563eb] bg-white px-5 py-2.5 font-semibold text-[#2563eb] hover:bg-[#eff4ff]">
-            🔒 Save &amp; convert to invoice →
-          </a>
+          <button onClick={shareWhatsApp} className="rounded-lg bg-[#25D366] px-5 py-2.5 font-semibold text-white hover:bg-[#1ebe5a]">
+            Share on WhatsApp
+          </button>
         </div>
         <p className="mt-2 text-[12.5px] text-slate-500">
-          Downloading is free &amp; unlimited. A free account lets you save clients and turn a quote into an invoice in one click.
+          Free and unlimited, no login needed. Nothing you type leaves your browser.
         </p>
+
+        {done ? (
+          <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4" role="status">
+            <div className="font-semibold text-[#0f1f5c]">
+              {done === "download" ? "Quotation downloaded." : "Quotation shared."} When the client says yes, skip the retyping.
+            </div>
+            <p className="mt-1 text-[13px] text-slate-600">
+              A free Paavti account saves this client and turns the quotation into a GST invoice in one click,
+              with a UPI QR so you get paid faster.
+            </p>
+            <a
+              href="/signup?from=quotation"
+              onClick={() => posthog.capture("signup_cta_clicked", { source: "quotation_generator", cta: `after_${done}` })}
+              className="mt-3 inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]"
+            >
+              Create a free account
+            </a>
+          </div>
+        ) : (
+          <a
+            href="/signup?from=quotation"
+            onClick={() => posthog.capture("signup_cta_clicked", { source: "quotation_generator", cta: "save_and_convert" })}
+            className="mt-3 inline-block text-[13px] font-semibold text-[#2563eb] hover:underline"
+          >
+            Save clients and convert quotes to invoices with a free account →
+          </a>
+        )}
       </div>
     </div>
   );

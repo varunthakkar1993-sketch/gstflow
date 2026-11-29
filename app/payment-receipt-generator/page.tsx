@@ -250,7 +250,7 @@ export default function Page() {
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
               <li><a className="text-[#2563eb] underline" href="/gst-invoice-generator">GST invoice generator</a> — a compliant tax invoice with CGST/SGST/IGST split</li>
-              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Online quotation maker</a> — quotes and estimates with GST and validity</li>
+              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Free quotation generator</a> — quotes and estimates with GST and validity, no login</li>
               <li><a className="text-[#2563eb] underline" href="/rent-receipt-generator">Rent receipt generator</a> — HRA-ready rent receipts</li>
               <li><a className="text-[#2563eb] underline" href="/gstin-validator">GSTIN validator</a> — check and decode any GST number, single or bulk</li>
               <li><a className="text-[#2563eb] underline" href="/gst-calculator">GST calculator</a> — add or remove GST from any amount</li>

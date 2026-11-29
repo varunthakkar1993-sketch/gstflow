@@ -163,6 +163,11 @@ export default function Page() {
             <li>Taxable value and the correct CGST and SGST, or IGST for a different state</li>
             <li>Place of supply</li>
           </ul>
+          <p className="mt-4">
+            Need to agree the price first? Send a quotation with the free{" "}
+            <a className="text-[#2563eb] underline" href="/quotation-generator">quotation generator</a>,
+            then raise the invoice once the client accepts.
+          </p>
         </div>
       </section>
 

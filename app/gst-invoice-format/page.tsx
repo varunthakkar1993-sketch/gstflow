@@ -253,6 +253,11 @@ export default function Page() {
               GST applies, you raise a bill of supply instead. It carries the same identifying details
               but shows no tax amount, and it says bill of supply rather than tax invoice.
             </p>
+            <p className="mt-3">
+              A quotation is different again: it is sent before the sale, has no prescribed format and
+              cannot be used to claim input tax credit. You can make one with the free{" "}
+              <a className="text-[#2563eb] underline" href="/quotation-generator">quotation generator</a>.
+            </p>
 
             <h2 className="mt-10 text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">HSN code digits by turnover</h2>
             <ul className="mt-2 list-disc space-y-1 pl-6">
