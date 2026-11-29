@@ -151,14 +151,14 @@ export default function Home() {
             UPI receipts and quotations, <span>ready in seconds.</span>
           </h1>
           <p className="hero-sub">
-            Make a payment receipt or quotation for free, no login needed. Create an account when you want GST invoices, proper numbering and reports ready for filing.
+            Make a quotation free with no login, or a payment receipt with a free account. The same account gives you GST invoices, proper numbering and reports ready for filing.
           </p>
           <div className="hero-actions">
             <a href="/payment-receipt-generator" className="btn-hero-primary">Make a Payment Receipt →</a>
             <a href="/quotation-generator" className="btn-hero-secondary">Make a Quotation</a>
           </div>
           <div className="hero-trust">
-            <div className="trust-item"><div className="trust-dot" /> No login needed</div>
+            <div className="trust-item"><div className="trust-dot" /> Free to start</div>
             <div className="trust-item"><div className="trust-dot" /> GST compliant</div>
             <div className="trust-item"><div className="trust-dot" /> Free plan available</div>
           </div>

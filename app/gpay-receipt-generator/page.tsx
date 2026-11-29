@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import AppReceiptLanding, { type AppReceiptConfig } from "../components/AppReceiptLanding";
 
 export const metadata: Metadata = {
-  title: "GPay Receipt Generator — Free, No Login (PDF) | Paavti",
+  title: "GPay Receipt Generator — Free Online (PDF) | Paavti",
   description:
-    "Free GPay receipt generator. Got paid on Google Pay? Make a numbered payment receipt with the UPI transaction ID and download a PDF. No login, no watermark.",
+    "Free GPay receipt generator. Got paid on Google Pay? Make a numbered payment receipt with the UPI transaction ID and download a PDF for your customer.",
   keywords: [
     "gpay receipt generator",
     "gpay receipt generator free",
@@ -12,11 +12,13 @@ export const metadata: Metadata = {
     "gpay payment receipt",
     "google pay payment receipt",
     "gpay receipt maker",
+    "gpay receipt pdf",
+    "google pay receipt for customer",
   ],
   alternates: { canonical: "https://paavti.com/gpay-receipt-generator" },
   openGraph: {
     title: "Free GPay Receipt Generator | Paavti",
-    description: "Make a receipt for a Google Pay payment in under a minute. Free, no login needed.",
+    description: "Make a receipt for a payment you received on Google Pay in under a minute.",
     url: "https://paavti.com/gpay-receipt-generator",
     siteName: "Paavti",
     locale: "en_IN",
@@ -31,12 +33,12 @@ const c: AppReceiptConfig = {
   source: "gpay_receipt_generator",
   h1: "GPay Receipt Generator",
   intro:
-    "Got paid on Google Pay? Make a proper payment receipt for it in under a minute. Add the amount, payer and GPay transaction ID, then download a clean PDF. Free, with no login.",
+    "Got paid on Google Pay? Turn it into a proper payment receipt from your business. Add the amount, payer and GPay UPI transaction ID, check the preview, then download a PDF to send your customer. Free.",
   sections: [
     {
       h: "How to make a receipt for a GPay payment",
       p: [
-        "Fill in your business name and a receipt number, then who paid you and how much. The payment mode is already set to Google Pay. Add the UPI transaction ID and the invoice the payment settles, then download the PDF and send it to the payer on WhatsApp or email.",
+        "Fill in your business name and a receipt number, then who paid you and how much. The payment mode is already set to Google Pay. Add the UPI transaction ID and the invoice the payment settles, then download the PDF or share it to the payer on WhatsApp.",
         "To find the transaction ID, open Google Pay, tap the payment in your history and look for \"UPI transaction ID\". It is a 12-digit number. Putting it on the receipt is what lets you or your client trace the payment against a bank statement later.",
       ],
     },
@@ -47,15 +49,32 @@ const c: AppReceiptConfig = {
         "A numbered receipt also protects you. If a client later says they paid twice, or that a payment was for a different invoice, your receipt series shows exactly what came in and what it was against.",
       ],
     },
+    {
+      h: "GPay for Business and QR payments",
+      p: [
+        "If customers pay your shop by scanning a Google Pay QR or your GPay for Business code, the money still arrives over UPI and the receipt is the same. Use your shop name as the business name, and the UTR from the payment as the reference.",
+        "For tuition fees, rent, freelance work and other repeat payments, issue one receipt per payment rather than one per month. Each receipt then matches one line on your bank statement.",
+      ],
+    },
+    {
+      h: "UPI transaction ID or UTR?",
+      p: [
+        "On GPay they are the same thing: the 12-digit UPI transaction ID is the UTR your bank statement shows. Some banks label it \"UPI Ref No\". Copy it exactly, because it is the one number that links the receipt to the money.",
+      ],
+    },
   ],
   faqs: [
     {
       q: "Is this GPay receipt generator free?",
-      a: "Yes. Making and downloading receipts is free and unlimited, with no watermark and no login.",
+      a: "Yes. Previewing is free with no signup. Downloading and sharing the PDF need a free account, which takes about 30 seconds and needs no card.",
     },
     {
       q: "Where do I find the GPay transaction ID?",
       a: "Open Google Pay, go to your transaction history, tap the payment and look for the UPI transaction ID. Copy that 12-digit number into the receipt.",
+    },
+    {
+      q: "Can I send the receipt on WhatsApp?",
+      a: "Yes. On a phone, tap Share and pick WhatsApp. The PDF goes straight into the chat with your customer.",
     },
     {
       q: "Can I put my GSTIN on the receipt?",

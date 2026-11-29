@@ -1,6 +1,7 @@
 import PaymentReceiptGenerator from "../payment-receipt-generator/PaymentReceiptGenerator";
 import SiteHeader from "./SiteHeader";
 import SiteFooter from "./SiteFooter";
+import ReceiptAppLinks from "./ReceiptAppLinks";
 
 /**
  * Shared landing page for app-specific receipt generators
@@ -70,10 +71,11 @@ export default function AppReceiptLanding({ c }: { c: AppReceiptConfig }) {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · No login required
+              Free · Preview without signing up
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">{c.h1}</h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">{c.intro}</p>
+            <ReceiptAppLinks current={`/${c.slug}`} />
           </div>
         </section>
 
@@ -98,8 +100,9 @@ export default function AppReceiptLanding({ c }: { c: AppReceiptConfig }) {
             <p className="mt-3">
               Paavti makes the receipt that the person who <em>received</em> the money issues, on their own
               letterhead. It does not recreate the {c.app} payment screen, and it should only be used for money
-              that has actually arrived in your account. Making a receipt for a payment that never happened is a
-              false record, and passing one off as proof of payment is fraud.
+              that has actually arrived in your account. Every receipt carries the line &ldquo;For genuine payments
+              only&rdquo; and a small Made with Paavti credit, so anyone reading it knows what it is and where it
+              came from.
             </p>
             <p className="mt-3 text-sm text-slate-500">
               Paavti is not affiliated with or endorsed by the makers of {c.app}. App names are used only to
