@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../../lib/firebase';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 import posthog from 'posthog-js';
 import { paymentStatus, balanceDue } from '../../../lib/recurring';
 import { isProUser, drawBrandFooter } from '../../../lib/branding';
+import { PAYMENT_MODES, PaymentEntry, round2, todayISO, effectiveDueDate, daysOverdue, formatDate, whatsAppLink, toWhatsAppNumber } from '../../../lib/payments';
 
 export default function InvoiceDetail() {
   const params = useParams();
@@ -24,6 +25,8 @@ export default function InvoiceDetail() {
   const [isPro, setIsPro] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const [clientPhone, setClientPhone] = useState('');
+  const [payForm, setPayForm] = useState<{ amount: string; date: string; mode: string; note: string } | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -35,7 +38,18 @@ export default function InvoiceDetail() {
           getDoc(doc(db, 'invoices', id)),
           getDoc(doc(db, 'profiles', currentUser.uid)),
         ]);
-        if (invSnap.exists()) setInvoice({ id: invSnap.id, ...invSnap.data() });
+        if (invSnap.exists()) {
+          const inv: any = { id: invSnap.id, ...invSnap.data() };
+          setInvoice(inv);
+          // Use the phone saved on the invoice, else fall back to the client record.
+          if (inv.clientPhone) setClientPhone(inv.clientPhone);
+          else if (inv.clientName) {
+            const cs = await getDocs(query(collection(db, 'clients'), where('userId', '==', currentUser.uid)));
+            const match = cs.docs.map(d => d.data() as any)
+              .find(c => (c.name || '').trim().toLowerCase() === inv.clientName.trim().toLowerCase());
+            if (match?.phone) setClientPhone(match.phone);
+          }
+        }
         if (profileSnap.exists()) setProfile(profileSnap.data());
         setIsPro(await isProUser(db, currentUser.uid));
       } catch (err) {
@@ -59,6 +73,7 @@ export default function InvoiceDetail() {
     doc2.setFontSize(9); doc2.setFont('helvetica', 'normal');
     doc2.text(`Invoice #: ${invoice.invoiceNumber}`, pageWidth - 20, 30, { align: 'right' });
     doc2.text(`Date: ${invoice.date}`, pageWidth - 20, 36, { align: 'right' });
+    if (invoice.dueDate) doc2.text(`Due: ${invoice.dueDate}`, pageWidth - 20, 42, { align: 'right' });
     doc2.setLineWidth(0.8); doc2.line(20, 50, pageWidth - 20, 50);
     let y = 60;
     doc2.setFontSize(10); doc2.setFont('helvetica', 'bold');
@@ -165,23 +180,36 @@ export default function InvoiceDetail() {
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(`Hi ${invoice.clientName}, please find your invoice ${invoice.invoiceNumber} for Rs. ${(invoice.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${invoice.date}. Thank you for your business!`);
-    window.open(`https://wa.me/?text=${msg}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(clientPhone)}?text=${msg}`, '_blank');
   };
 
-  // Record a full or partial payment against this invoice.
-  const recordPayment = async () => {
+  // Open the record-payment form, pre-filled with the balance.
+  const openPayForm = () => {
     const outstanding = balanceDue(invoice.total || 0, invoice.amountPaid || 0);
-    const entry = prompt(`Amount received (Rs.). Balance due is ${outstanding.toLocaleString('en-IN')}.`, String(outstanding));
-    if (entry === null) return;
-    const amt = parseFloat(entry);
+    setPayForm({ amount: String(outstanding), date: todayISO(), mode: 'UPI', note: '' });
+  };
+
+  // Record a full or partial payment against this invoice and log it.
+  const savePayment = async () => {
+    if (!payForm) return;
+    const amt = round2(parseFloat(payForm.amount));
     if (isNaN(amt) || amt <= 0) { alert('Enter a valid amount.'); return; }
-    const newPaid = Math.round(((Number(invoice.amountPaid) || 0) + amt + Number.EPSILON) * 100) / 100;
+    const entry: PaymentEntry = {
+      amount: amt,
+      date: payForm.date || todayISO(),
+      mode: payForm.mode,
+      note: payForm.note.trim(),
+      recordedAt: new Date().toISOString(),
+    };
+    const payments: PaymentEntry[] = [...(invoice.payments || []), entry];
+    const newPaid = round2((Number(invoice.amountPaid) || 0) + amt);
     const newStatus = paymentStatus(invoice.total || 0, newPaid);
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'invoices', id), { amountPaid: newPaid, status: newStatus });
-      setInvoice((prev: any) => ({ ...prev, amountPaid: newPaid, status: newStatus }));
-      posthog.capture('payment_recorded', { invoice_number: invoice.invoiceNumber, amount: amt, new_status: newStatus });
+      await updateDoc(doc(db, 'invoices', id), { amountPaid: newPaid, status: newStatus, payments, lastPaymentDate: entry.date });
+      setInvoice((prev: any) => ({ ...prev, amountPaid: newPaid, status: newStatus, payments, lastPaymentDate: entry.date }));
+      setPayForm(null);
+      posthog.capture('payment_recorded', { invoice_number: invoice.invoiceNumber, amount: amt, mode: entry.mode, new_status: newStatus });
     } catch {
       alert('Could not record the payment.');
     } finally {
@@ -189,14 +217,38 @@ export default function InvoiceDetail() {
     }
   };
 
+  // Remove a logged payment (e.g. entered by mistake).
+  const removePayment = async (index: number) => {
+    const list: PaymentEntry[] = invoice.payments || [];
+    const p = list[index];
+    if (!p || !confirm(`Remove the payment of Rs. ${Number(p.amount).toLocaleString('en-IN')} on ${formatDate(p.date)}?`)) return;
+    const payments = list.filter((_, i) => i !== index);
+    const newPaid = Math.max(0, round2((Number(invoice.amountPaid) || 0) - (Number(p.amount) || 0)));
+    const newStatus = paymentStatus(invoice.total || 0, newPaid);
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'invoices', id), { amountPaid: newPaid, status: newStatus, payments });
+      setInvoice((prev: any) => ({ ...prev, amountPaid: newPaid, status: newStatus, payments }));
+      posthog.capture('payment_removed', { invoice_number: invoice.invoiceNumber, amount: p.amount });
+    } catch {
+      alert('Could not remove the payment.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const reminderText = () => {
     const bal = balanceDue(invoice.total || 0, invoice.amountPaid || 0);
-    return `Hi ${invoice.clientName}, a gentle reminder that invoice ${invoice.invoiceNumber} dated ${invoice.date} from ${profile?.businessName || 'Paavti'} has Rs. ${bal.toLocaleString('en-IN')} outstanding. Please arrange payment at your convenience. Thank you!`;
+    const due = effectiveDueDate(invoice);
+    const late = daysOverdue(invoice);
+    const dueText = late > 0 ? `was due on ${formatDate(due)}` : late === 0 ? 'is due today' : `is due on ${formatDate(due)}`;
+    const upi = profile?.upiId ? ` You can pay by UPI to ${profile.upiId}.` : '';
+    return `Hi ${invoice.clientName}, a gentle reminder that invoice ${invoice.invoiceNumber} from ${profile?.businessName || 'us'} for Rs. ${bal.toLocaleString('en-IN')} ${dueText}.${upi} Please ignore if already paid. Thank you!`;
   };
 
   const remindWhatsApp = () => {
-    posthog.capture('reminder_whatsapped', { invoice_number: invoice.invoiceNumber });
-    window.open(`https://wa.me/?text=${encodeURIComponent(reminderText())}`, '_blank');
+    posthog.capture('reminder_whatsapped', { invoice_number: invoice.invoiceNumber, has_phone: !!toWhatsAppNumber(clientPhone) });
+    window.open(whatsAppLink(clientPhone, reminderText()), '_blank');
   };
 
   const remindEmail = async () => {
@@ -294,6 +346,8 @@ export default function InvoiceDetail() {
   const taxAmount = (invoice.amount || 0) * (parseFloat(invoice.gstRate) / 100);
   const outstanding = balanceDue(invoice.total || 0, invoice.amountPaid || 0);
   const derivedStatus = paymentStatus(invoice.total || 0, invoice.amountPaid || 0);
+  const lateDays = daysOverdue(invoice);
+  const paymentLog: PaymentEntry[] = invoice.payments || [];
 
   return (
     <>
@@ -339,6 +393,14 @@ export default function InvoiceDetail() {
         .btn-green:hover { background: #15803d; }
         .btn-outline { background: #fff; color: #374151; border: 1.5px solid #e5e9f5; }
         .btn-outline:hover { border-color: #2563eb; color: #2563eb; }
+        .pay-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+        .pay-remove { background: none; border: none; color: #9ca3af; font-size: 12px; cursor: pointer; font-family: inherit; }
+        .pay-remove:hover { color: #dc2626; }
+        .pay-form { margin-top: 24px; padding: 18px; background: #f8faff; border: 1px solid #e5e9f5; border-radius: 10px; }
+        .pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .pay-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: #374151; font-weight: 500; }
+        .pay-grid input, .pay-grid select { padding: 9px 11px; border: 1.5px solid #e5e9f5; border-radius: 8px; font-size: 14px; font-family: inherit; background: #fff; }
+        @media (max-width: 768px) { .pay-grid { grid-template-columns: 1fr; } }
       
         .field label { font-size: 13.5px; }
         .field input, .field textarea, .field select { font-size: 15px; }
@@ -399,10 +461,12 @@ export default function InvoiceDetail() {
             <a href="/receipt-editor" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>New Receipt</a>
             <a href="/reports" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Reports</a>
             <a href="/gstr1" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>GST Filing</a>
+            <a href="/ca-pack" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>CA Monthly Pack</a>
             <div className="nav-label">Documents</div>
             <a href="/dashboard" className="nav-item active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Invoices</a>
             <a href="/quotes" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Quotes</a>
             <a href="/expenses" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Expenses</a>
+            <a href="/receivables" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Who Owes Me</a>
             <a href="/clients" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Clients</a>
             <div className="nav-label">Settings</div>
             <a href="/profile" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Business Profile</a>
@@ -421,6 +485,11 @@ export default function InvoiceDetail() {
               <div>
                 <div className="inv-title">{invoice.invoiceNumber}</div>
                 <div className="inv-meta">{invoice.date} · {invoice.clientName || '—'}</div>
+                <div className="inv-meta" style={{ color: outstanding > 0 && lateDays > 0 ? '#dc2626' : '#9ca3af' }}>
+                  Due {formatDate(effectiveDueDate(invoice))}
+                  {outstanding > 0 && lateDays > 0 && ` · ${lateDays} day${lateDays !== 1 ? 's' : ''} overdue`}
+                  {outstanding > 0 && lateDays === 0 && ' · due today'}
+                </div>
               </div>
               <span className="status-badge" style={
                 derivedStatus === 'paid' ? { background: '#dcfce7', color: '#16a34a' } :
@@ -506,6 +575,39 @@ export default function InvoiceDetail() {
                   </div>
                 </div>
               )}
+
+              {paymentLog.length > 0 && (
+                <div style={{ marginTop: 24 }}>
+                  <div className="inv-section-label">Payments received</div>
+                  {paymentLog.map((p, i) => (
+                    <div key={i} className="pay-row">
+                      <div>
+                        <div style={{ fontWeight: 500, color: '#111827' }}>Rs. {Number(p.amount).toLocaleString('en-IN')}</div>
+                        <div className="inv-field-sub">{formatDate(p.date)}{p.mode ? ` · ${p.mode}` : ''}{p.note ? ` · ${p.note}` : ''}</div>
+                      </div>
+                      <button className="pay-remove" onClick={() => removePayment(i)} disabled={saving} title="Remove this payment">Remove</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {payForm && (
+                <div className="pay-form">
+                  <div className="inv-section-label">Record a payment</div>
+                  <div className="pay-grid">
+                    <label>Amount (Rs.)<input type="number" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} /></label>
+                    <label>Date<input type="date" value={payForm.date} onChange={e => setPayForm({ ...payForm, date: e.target.value })} /></label>
+                    <label>Mode<select value={payForm.mode} onChange={e => setPayForm({ ...payForm, mode: e.target.value })}>
+                      {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select></label>
+                    <label>Note (optional)<input value={payForm.note} onChange={e => setPayForm({ ...payForm, note: e.target.value })} placeholder="UTR / cheque no." /></label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+                    <button className="btn btn-green" onClick={savePayment} disabled={saving}>{saving ? 'Saving…' : 'Save payment'}</button>
+                    <button className="btn btn-outline" onClick={() => setPayForm(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="action-bar">
@@ -523,7 +625,7 @@ export default function InvoiceDetail() {
               </button>
               {outstanding > 0 && (
                 <>
-                  <button onClick={recordPayment} disabled={saving} className="btn btn-green">
+                  <button onClick={openPayForm} disabled={saving} className="btn btn-green">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     {saving ? 'Saving…' : 'Record Payment'}
                   </button>

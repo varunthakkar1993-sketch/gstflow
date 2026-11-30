@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../../lib/firebase';
 import posthog from 'posthog-js';
 import { getNextPath, authSwitchHref } from '../../../lib/next-url';
@@ -8,6 +8,8 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [resetting, setResetting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [switchHref, setSwitchHref] = useState('/signup');
   const [sub, setSub] = useState('Log in to manage your business');
@@ -22,6 +24,7 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setNotice('');
     try {
       const credential = await signInWithEmailAndPassword(auth, email, password);
       posthog.identify(credential.user.uid, { email });
@@ -33,6 +36,29 @@ export default function Login() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleReset = async () => {
+    setError('');
+    setNotice('');
+    const target = email.trim();
+    if (!target || !/^\S+@\S+\.\S+$/.test(target)) {
+      setError('Enter your email above, then tap "Forgot password?" again.');
+      return;
+    }
+    setResetting(true);
+    try {
+      await sendPasswordResetEmail(auth, target);
+      posthog.capture('password_reset_requested');
+    } catch (err: any) {
+      // Don't reveal whether an account exists; only surface rate limits and bad emails.
+      if (err?.code === 'auth/too-many-requests') { setError('Too many attempts. Please wait a few minutes and try again.'); return; }
+      if (err?.code === 'auth/invalid-email') { setError('That email address doesn\'t look right.'); return; }
+      posthog.captureException(err);
+    } finally {
+      setResetting(false);
+    }
+    setNotice(`If ${target} has a Paavti account, a reset link is on its way. Check your inbox and spam folder.`);
   };
 
   const handleGoogle = async () => {
@@ -65,6 +91,10 @@ export default function Login() {
         .auth-field input { width: 100%; padding: 12px 16px; border: 1.5px solid #e5e9f5; border-radius: 10px; font-size: 14px; font-family: 'DM Sans', sans-serif; color: #111827; background: #fff; outline: none; transition: border-color 0.15s; }
         .auth-field input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
         .auth-error { background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; font-size: 13px; padding: 10px 14px; border-radius: 8px; text-align: center; margin-bottom: 16px; }
+        .auth-link { background: none; border: none; padding: 0; color: #2563eb; font-size: 12.5px; font-weight: 500; font-family: 'DM Sans', sans-serif; cursor: pointer; }
+        .auth-link:hover { text-decoration: underline; }
+        .auth-link:disabled { opacity: 0.6; cursor: default; }
+        .auth-notice { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-size: 13px; padding: 10px 14px; border-radius: 8px; text-align: center; margin-bottom: 16px; }
         .auth-btn { width: 100%; background: #2563eb; color: #fff; padding: 13px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; font-family: 'DM Sans', sans-serif; cursor: pointer; transition: background 0.15s; }
         .auth-btn:hover { background: #1d4ed8; }
         .auth-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -90,10 +120,23 @@ export default function Login() {
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@business.com" required />
           </div>
           <div className="auth-field">
-            <label>Password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label>Password</label>
+              <button type="button" onClick={handleReset} disabled={resetting} className="auth-link">
+                {resetting ? 'Sending…' : 'Forgot password?'}
+              </button>
+            </div>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" required />
           </div>
-          {error && <div className="auth-error">{error}</div>}
+          {error && (
+            <div className="auth-error">
+              {error}
+              {error === 'Invalid email or password' && (
+                <> · <button type="button" onClick={handleReset} disabled={resetting} className="auth-link" style={{ color: '#dc2626', textDecoration: 'underline' }}>Reset password</button></>
+              )}
+            </div>
+          )}
+          {notice && <div className="auth-notice">{notice}</div>}
           <button type="submit" disabled={loading} className="auth-btn">
             {loading ? 'Logging in...' : 'Log In'}
           </button>

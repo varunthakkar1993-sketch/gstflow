@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, validateHSN, normalizeGSTIN } from '../../lib/validators';
 import { nextDueDate, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
+import { PAYMENT_TERMS, addDays, formatDate } from '../../lib/payments';
 import { isProUser, drawBrandFooter } from '../../lib/branding';
 
 export default function InvoiceEditor() {
@@ -34,6 +35,8 @@ export default function InvoiceEditor() {
     hsn: '',
     unit: 'OTH',
     recurring: 'none',
+    paymentTerms: '15',
+    clientPhone: '',
   });
   const [items, setItems] = useState<{ description: string; amount: string }[]>([{ description: '', amount: '' }]);
 
@@ -65,6 +68,9 @@ export default function InvoiceEditor() {
             hsn: inv.hsn || '',
             unit: inv.unit || 'OTH',
             recurring: inv.recurring || 'none',
+            // Invoices saved before payment terms existed are treated as due on the invoice date.
+            paymentTerms: String(inv.paymentTerms ?? 0),
+            clientPhone: inv.clientPhone || '',
           });
           setItems(
             Array.isArray(inv.items) && inv.items.length
@@ -91,6 +97,8 @@ export default function InvoiceEditor() {
     const clientName = params.get('clientName') || '';
     const clientEmail = params.get('clientEmail') || '';
     const clientAddress = params.get('clientAddress') || '';
+    const clientPhone = params.get('clientPhone') || '';
+    const clientGSTIN = params.get('clientGSTIN') || '';
     const amount = params.get('amount') || '';
 
     const description = params.get('description') || '';
@@ -107,6 +115,7 @@ export default function InvoiceEditor() {
               clientEmail: q.clientEmail || '',
               clientAddress: q.clientAddress || '',
               clientGSTIN: q.clientGSTIN || '',
+              clientPhone: q.clientPhone || '',
             }));
             if (Array.isArray(q.items) && q.items.length) {
               setItems(q.items.map((it: any) => ({ description: it.description || '', amount: String(it.amount ?? '') })));
@@ -117,12 +126,14 @@ export default function InvoiceEditor() {
         });
       });
     } else {
-      if (clientName || clientEmail || clientAddress) {
+      if (clientName || clientEmail || clientAddress || clientPhone || clientGSTIN) {
         setInvoiceData(prev => ({
           ...prev,
           ...(clientName && { clientName }),
           ...(clientEmail && { clientEmail }),
           ...(clientAddress && { clientAddress }),
+          ...(clientPhone && { clientPhone }),
+          ...(clientGSTIN && { clientGSTIN }),
         }));
       }
       if (description || amount) {
@@ -146,6 +157,8 @@ export default function InvoiceEditor() {
   };
   const addItem = () => setItems(prev => [...prev, { description: '', amount: '' }]);
   const removeItem = (i: number) => setItems(prev => prev.length === 1 ? prev : prev.filter((_, idx) => idx !== i));
+
+  const dueDate = addDays(invoiceData.date, parseInt(invoiceData.paymentTerms, 10) || 0) || invoiceData.date;
 
   const filledItems = items.filter(it => it.description.trim() || it.amount);
   const subtotal = items.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
@@ -214,6 +227,7 @@ export default function InvoiceEditor() {
     if (invoiceData.clientEmail) { doc2.text(invoiceData.clientEmail, 14, y); }
     doc2.setTextColor(60, 70, 90);
     doc2.text(`Date: ${invoiceData.date}`, pageWidth / 2, y); y += 5;
+    doc2.text(`Due: ${dueDate}`, pageWidth / 2, y);
     doc2.setTextColor(100, 110, 130);
     if (invoiceData.clientAddress) { doc2.text(invoiceData.clientAddress, 14, y); y += 5; }
     if (invoiceData.clientGSTIN) { doc2.text(`GSTIN: ${invoiceData.clientGSTIN}`, 14, y); y += 5; }
@@ -346,6 +360,9 @@ export default function InvoiceEditor() {
         unit: invoiceData.unit || 'OTH',
         recurring: invoiceData.recurring || 'none',
         nextDue: nextDueDate(invoiceData.date, invoiceData.recurring),
+        paymentTerms: parseInt(invoiceData.paymentTerms, 10) || 0,
+        dueDate,
+        clientPhone: invoiceData.clientPhone.trim(),
       };
 
       if (editId) {
@@ -551,10 +568,12 @@ export default function InvoiceEditor() {
             <a href="/receipt-editor" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>New Receipt</a>
             <a href="/reports" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Reports</a>
             <a href="/gstr1" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>GST Filing</a>
+            <a href="/ca-pack" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>CA Monthly Pack</a>
             <div className="nav-label">Documents</div>
             <a href="/dashboard" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Invoices</a>
             <a href="/quotes" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Quotes</a>
             <a href="/expenses" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Expenses</a>
+            <a href="/receivables" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Who Owes Me</a>
             <a href="/clients" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Clients</a>
             <div className="nav-label">Settings</div>
             <a href="/profile" className="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Business Profile</a>
@@ -600,6 +619,20 @@ export default function InvoiceEditor() {
                       <input type="date" name="date" value={invoiceData.date} onChange={handleChange} />
                     </div>
                   </div>
+                  <div className="form-row">
+                    <div className="field">
+                      <label>Payment Terms</label>
+                      <select name="paymentTerms" value={invoiceData.paymentTerms} onChange={handleChange}>
+                        {PAYMENT_TERMS.map(t => (
+                          <option key={t.days} value={String(t.days)}>{t.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>Due Date</label>
+                      <input value={formatDate(dueDate)} className="readonly" readOnly />
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -633,6 +666,10 @@ export default function InvoiceEditor() {
                       <label>Client GSTIN (optional)</label>
                       <input name="clientGSTIN" value={invoiceData.clientGSTIN} onChange={handleChange} placeholder="29AAABC1234D1Z5" className={errors.clientGSTIN ? 'invalid' : ''} />
                       {errors.clientGSTIN && <div className="field-error">{errors.clientGSTIN}</div>}
+                    </div>
+                    <div className="field">
+                      <label>Client WhatsApp (for reminders)</label>
+                      <input type="tel" name="clientPhone" value={invoiceData.clientPhone} onChange={handleChange} placeholder="98765 43210" />
                     </div>
                   </div>
                 </div>
@@ -738,6 +775,10 @@ export default function InvoiceEditor() {
                   <div className="summary-inv-row">
                     <span>Date</span>
                     <span>{invoiceData.date}</span>
+                  </div>
+                  <div className="summary-inv-row">
+                    <span>Due</span>
+                    <span>{formatDate(dueDate)}</span>
                   </div>
                   <div className="summary-inv-row">
                     <span>Client</span>
