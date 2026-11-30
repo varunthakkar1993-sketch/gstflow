@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/dashboard', '/editor', '/quote-editor', '/expenses', '/clients', '/profile', '/templates', '/quotes'],
+      disallow: ['/dashboard', '/editor', '/quote-editor', '/expenses', '/clients', '/profile', '/templates', '/quotes', '/receivables', '/ca-pack'],
     },
     sitemap: 'https://paavti.com/sitemap.xml',
   };
