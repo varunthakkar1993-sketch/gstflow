@@ -7,6 +7,7 @@ const tools = [
   { href: "/gst-calculator", label: "GST Calculator" },
   { href: "/rent-receipt-generator", label: "Rent Receipt Generator" },
   { href: "/quotation-generator", label: "Quotation Generator" },
+  { href: "/receipt-generator", label: "Online Receipt Generator" },
   { href: "/payment-receipt-generator", label: "Payment Receipt Generator" },
   { href: "/gst-rate-finder", label: "GST Rate Finder" },
   { href: "/gstin-validator", label: "GSTIN Validator" },

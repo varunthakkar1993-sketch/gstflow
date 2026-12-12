@@ -4,7 +4,8 @@
  * /payment-receipt-generator (our strongest page) and from each other.
  */
 const LINKS = [
-  { href: "/payment-receipt-generator", label: "Any UPI / cash" },
+  { href: "/receipt-generator", label: "Any receipt" },
+  { href: "/payment-receipt-generator", label: "UPI" },
   { href: "/gpay-receipt-generator", label: "GPay" },
   { href: "/phonepe-receipt-generator", label: "PhonePe" },
   { href: "/paytm-receipt-generator", label: "Paytm" },

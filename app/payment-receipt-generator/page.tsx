@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 const faqs = [
   {
     q: "How do I make a UPI payment receipt?",
-    a: "Enter your business details, the name of the person who paid, the amount, and pick UPI as the payment mode. Add the UPI transaction reference so the payment can be traced later, then download the PDF and send it. No account needed.",
+    a: "Enter your business details, the name of the person who paid, the amount, and pick UPI as the payment mode. Add the UPI transaction reference so the payment can be traced later, then preview it. Downloading the PDF needs a free account.",
   },
   {
     q: "Is a UPI screenshot the same as a payment receipt?",
