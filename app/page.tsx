@@ -157,6 +157,9 @@ export default function Home() {
             <a href="/payment-receipt-generator" className="btn-hero-primary">Make a Payment Receipt →</a>
             <a href="/quotation-generator" className="btn-hero-secondary">Make a Quotation</a>
           </div>
+          <p className="mt-3 text-sm text-slate-500">
+            Need a cash, bank or sales receipt? Use the <a href="/receipt-generator" className="underline">online receipt generator</a>.
+          </p>
           <div className="hero-trust">
             <div className="trust-item"><div className="trust-dot" /> Free to start</div>
             <div className="trust-item"><div className="trust-dot" /> GST compliant</div>

@@ -28,6 +28,7 @@ const create: Tool[] = [
   { href: "/gst-invoice-generator", icon: "🧾", title: "GST Invoice Generator", desc: "Create a compliant GST invoice with CGST, SGST or IGST and download a clean PDF." },
   { href: "/quotation-generator", icon: "📄", title: "Quotation Generator", desc: "Send a professional quotation or estimate with line items, GST and validity." },
   { href: "/rent-receipt-generator", icon: "🏠", title: "Rent Receipt Generator", desc: "Generate rent receipts for your HRA claim in seconds, ready to download." },
+  { href: "/receipt-generator", icon: "🧾", title: "Online Receipt Generator", desc: "Make a cash, UPI, bank or sales receipt with a receipt number and amount in words." },
   { href: "/payment-receipt-generator", icon: "✅", title: "Payment Receipt Generator", desc: "Issue proof of payment with the amount in words and the mode of payment." },
 ];
 

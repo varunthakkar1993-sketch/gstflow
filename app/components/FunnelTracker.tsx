@@ -23,6 +23,7 @@ import posthog from "posthog-js";
  */
 
 const TOOLS: Record<string, string> = {
+  "/receipt-generator": "payment_receipt",
   "/payment-receipt-generator": "payment_receipt",
   "/gpay-receipt-generator": "payment_receipt",
   "/phonepe-receipt-generator": "payment_receipt",
