@@ -6,6 +6,7 @@ import { auth, db } from '../../lib/firebase';
 import { collection, query, where, getDocs, orderBy, doc, updateDoc, getDoc } from 'firebase/firestore';
 import { paymentStatus, balanceDue, isDue, FREQUENCY_LABELS } from '../../lib/recurring';
 import posthog from 'posthog-js';
+import FirstInvoiceChecklist from '../components/FirstInvoiceChecklist';
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null);
@@ -14,6 +15,8 @@ export default function Dashboard() {
   const [totalExpenses, setTotalExpenses] = useState(0);
   const [thisMonthExpenses, setThisMonthExpenses] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Only true once we know there are no invoices, not when the lookup failed.
+  const [noInvoicesYet, setNoInvoicesYet] = useState(false);
   const [isPro, setIsPro] = useState(false);
   const [showLimitModal, setShowLimitModal] = useState(false);
 
@@ -25,6 +28,7 @@ export default function Dashboard() {
           const q = query(collection(db, 'invoices'), where('userId', '==', currentUser.uid), orderBy('createdAt', 'desc'));
           const snap = await getDocs(q);
           setInvoices(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          setNoInvoicesYet(snap.empty);
         } catch (err: any) {
           console.error('Firestore error:', err?.message);
           setInvoices([]);
@@ -340,7 +344,9 @@ export default function Dashboard() {
             <p>Here's what's happening with your invoices.</p>
           </div>
 
-          {!isPro && (
+          {noInvoicesYet && user && <FirstInvoiceChecklist uid={user.uid} />}
+
+          {!isPro && !noInvoicesYet && (
             <div className="upgrade-banner">
               <div>
                 <div className="upgrade-banner-text">

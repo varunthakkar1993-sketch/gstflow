@@ -5,6 +5,7 @@ import posthog from "posthog-js";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { BRAND_LINE } from "../../lib/branding";
+import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../../lib/receipt-handoff";
 
 /**
  * Free Payment Receipt Generator (client-side only, no DB).
@@ -20,6 +21,15 @@ const DRAFT_KEY = "paavti_receipt_draft";
 const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const GENUINE_NOTICE =
   "For genuine payments only. Issued by the recipient to acknowledge money actually received.";
+
+// What the form shows before anyone types. Never carried into an invoice.
+const SAMPLE = {
+  name: "Sharma Traders",
+  gstin: "27ABCDE1234F1Z5",
+  payer: "Verma Enterprises",
+  amount: 25960,
+  notes: "Payment received in full against the above invoice.",
+};
 
 type Draft = {
   from: { name: string; gstin: string };
@@ -78,14 +88,14 @@ export default function PaymentReceiptGenerator({
   defaultMode = "UPI",
   source = "payment_receipt_generator",
 }: { defaultMode?: string; source?: string } = {}) {
-  const [from, setFrom] = useState({ name: "Sharma Traders", gstin: "27ABCDE1234F1Z5" });
-  const [payer, setPayer] = useState("Verma Enterprises");
+  const [from, setFrom] = useState({ name: SAMPLE.name, gstin: SAMPLE.gstin });
+  const [payer, setPayer] = useState(SAMPLE.payer);
   const [meta, setMeta] = useState({ number: "RCP-2026-014", date: "" });
-  const [amount, setAmount] = useState(25960);
+  const [amount, setAmount] = useState(SAMPLE.amount);
   const [mode, setMode] = useState(defaultMode);
   const [reference, setReference] = useState("");
   const [against, setAgainst] = useState("INV-2026-014");
-  const [notes, setNotes] = useState("Payment received in full against the above invoice.");
+  const [notes, setNotes] = useState(SAMPLE.notes);
   const [busy, setBusy] = useState<"" | "download" | "share">("");
   const [downloaded, setDownloaded] = useState(false);
   // undefined = still checking, null = signed out
@@ -240,6 +250,32 @@ export default function PaymentReceiptGenerator({
     return doc;
   }
 
+  // Real details only: anything still on its sample value is left out.
+  const invoicePayer = payer.trim() === SAMPLE.payer ? "" : payer.trim();
+  const invoiceAmount = amount === SAMPLE.amount && !invoicePayer ? 0 : amount;
+  const sellerGstin = from.gstin.trim().toUpperCase() === SAMPLE.gstin ? "" : validGstin(from.gstin);
+
+  // After a successful download or share: keep the details for the invoice
+  // editor and offer the invoice.
+  function finished() {
+    const businessName = from.name.trim() === SAMPLE.name ? "" : from.name.trim();
+    if (user && (invoicePayer || invoiceAmount > 0 || businessName)) {
+      saveReceiptHandoff({
+        uid: user.uid,
+        payer: invoicePayer,
+        amount: invoiceAmount,
+        description: notes.trim() === SAMPLE.notes ? "" : notes.trim(),
+        businessName,
+        gstin: sellerGstin,
+        source,
+      });
+    }
+    if (!downloaded) {
+      posthog.capture("invoice_prompt_shown", { source, has_payer: !!invoicePayer, has_gstin: !!sellerGstin });
+    }
+    setDownloaded(true);
+  }
+
   const fileName = `${meta.number || "payment-receipt"}.pdf`;
 
   async function doDownload() {
@@ -247,7 +283,7 @@ export default function PaymentReceiptGenerator({
     try {
       const doc = await buildPdf();
       doc.save(fileName);
-      setDownloaded(true);
+      finished();
       posthog.capture("receipt_pdf_downloaded", { source, amount, mode, has_reference: !!reference });
     } finally {
       setBusy("");
@@ -262,14 +298,14 @@ export default function PaymentReceiptGenerator({
       if (navigator.canShare?.({ files: [file] })) {
         try {
           await navigator.share({ files: [file], title: `Payment receipt ${meta.number}` });
-          setDownloaded(true);
+          finished();
           posthog.capture("receipt_pdf_shared", { source, amount, mode, has_reference: !!reference });
         } catch {
           // Share sheet dismissed.
         }
       } else {
         doc.save(fileName);
-        setDownloaded(true);
+        finished();
         posthog.capture("receipt_pdf_downloaded", { source, amount, mode, has_reference: !!reference, via: "share_fallback" });
       }
     } finally {
@@ -450,14 +486,26 @@ export default function PaymentReceiptGenerator({
 
         {downloaded && user ? (
           <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4">
-            <p className="text-sm font-bold text-[#0f1f5c]">Done. Want the next one numbered for you?</p>
-            <p className="mt-1 text-[13px] text-slate-600">
-              The receipt editor in your account keeps your receipt numbers in one series and marks the invoice as paid.
+            <p className="text-sm font-bold text-[#0f1f5c]">
+              {sellerGstin ? "Receipt done. Make your next bill a GST invoice" : "Receipt done. Make your next bill a proper invoice"}
             </p>
-            <a href="/receipt-editor" onClick={() => posthog.capture("receipt_editor_cta_clicked", { source, cta: "post_download" })}
-              className="mt-3 inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
-              Open the receipt editor →
-            </a>
+            <p className="mt-1 text-[13px] text-slate-600">
+              {invoicePayer
+                ? `We'll fill in ${invoicePayer}${invoiceAmount > 0 ? ` and ${rs(invoiceAmount)}` : ""} from this receipt. Check it, then download the invoice. `
+                : "Add your customer and the amount, then download the invoice. "}
+              Paavti numbers it and tracks whether it&apos;s paid.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <a href={INVOICE_FROM_RECEIPT_HREF}
+                onClick={() => posthog.capture("invoice_prompt_clicked", { source, has_payer: !!invoicePayer, has_gstin: !!sellerGstin })}
+                className="inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
+                Create the invoice →
+              </a>
+              <a href="/receipt-editor" onClick={() => posthog.capture("receipt_editor_cta_clicked", { source, cta: "post_download" })}
+                className="text-sm font-semibold text-[#2563eb] hover:underline">
+                Make another receipt
+              </a>
+            </div>
           </div>
         ) : null}
       </div>
