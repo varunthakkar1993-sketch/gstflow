@@ -363,7 +363,7 @@ export default function InvoiceGenerator() {
   }
 
   const field =
-    "w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
+    "w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal normal-case text-[#0f1f5c] focus:border-[#2563eb] focus:outline-none";
   const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
   const h3 = "mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500";
   const err = (msg?: string) => (msg ? <p className="mt-1 text-[12.5px] text-red-600">{msg}</p> : null);
