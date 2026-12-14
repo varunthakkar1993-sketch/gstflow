@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
+import { GST_RATES } from "../../lib/gst";
 
 /**
  * Free Quotation / Estimate Generator (client-side only, no DB).
@@ -14,7 +15,6 @@ import posthog from "posthog-js";
  */
 
 type Item = { id: number; desc: string; qty: number; rate: number; gst: number };
-const GST_SLABS = [0, 5, 12, 18, 28];
 const PAGE_URL = "https://paavti.com/quotation-generator";
 
 const inr = (n: number) =>
@@ -266,7 +266,7 @@ export default function QuotationGenerator() {
               <input className={field} type="number" value={it.qty} onChange={(e) => updateItem(it.id, "qty", e.target.value)} />
               <input className={field} type="number" value={it.rate} onChange={(e) => updateItem(it.id, "rate", e.target.value)} />
               <select className={field} value={it.gst} onChange={(e) => updateItem(it.id, "gst", e.target.value)}>
-                {GST_SLABS.map((g) => <option key={g} value={g}>{g}%</option>)}
+                {GST_RATES.map((g) => <option key={g} value={g}>{g}%</option>)}
               </select>
               <button aria-label="Remove item" onClick={() => removeItem(it.id)} className="h-9 w-9 rounded-md bg-red-100 text-red-700 hover:bg-red-200">×</button>
             </div>

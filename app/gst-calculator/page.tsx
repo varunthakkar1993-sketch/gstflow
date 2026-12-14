@@ -11,7 +11,7 @@ import SiteFooter from "../components/SiteFooter";
 export const metadata: Metadata = {
   title: "Free GST Calculator Online (India) | Paavti",
   description:
-    "Free online GST calculator. Add or remove GST instantly with automatic CGST, SGST and IGST split for 5%, 12%, 18% and 28% slabs. No signup needed.",
+    "Free online GST calculator. Add or remove GST instantly with automatic CGST, SGST and IGST split for 5%, 18% and 40% slabs. No signup needed.",
   keywords: [
     "gst calculator",
     "gst calculator online",
@@ -46,7 +46,7 @@ const faqs = [
   },
   {
     q: "What are the GST rates in India?",
-    a: "The main GST slabs are 5%, 12%, 18% and 28%, with 3% applying to items like gold. Most services fall under 18%.",
+    a: "Since 22 September 2025 the main GST slabs are 5%, 18% and 40%, with 0% on essentials and 3% on gold and silver. The older 12% and 28% slabs were withdrawn. Most services fall under 18%.",
   },
 ];
 
@@ -90,7 +90,7 @@ export default function Page() {
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Add or remove GST in one tap, with an automatic CGST / SGST / IGST
-              split. Works for the 5%, 12%, 18% and 28% slabs, built for Indian
+              split. Works for the 5%, 18% and 40% slabs, built for Indian
               freelancers &amp; small businesses.
             </p>
           </div>
@@ -123,14 +123,14 @@ export default function Page() {
               GST rates in India
             </h2>
             <p className="mt-3">
-              Most goods and services fall into one of four slabs. Services are
+              Most goods and services fall into one of three slabs since
+              22 September 2025, with essentials at 0%. Services are
               usually taxed at 18%.
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-6">
               <li><b>5%</b>: essentials, small restaurants, transport</li>
-              <li><b>12%</b>: processed food, business-class travel, some electronics</li>
               <li><b>18%</b>: most services, software, professional fees</li>
-              <li><b>28%</b>: luxury goods, cars, tobacco</li>
+              <li><b>40%</b>: luxury cars, aerated drinks, tobacco</li>
             </ul>
           </div>
         </section>

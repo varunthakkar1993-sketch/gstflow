@@ -12,6 +12,8 @@ import { nextDueDate, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
 import { PAYMENT_TERMS, addDays, formatDate, round2 } from '../../lib/payments';
 import { isProUser, drawBrandFooter } from '../../lib/branding';
 import { readReceiptHandoff, clearReceiptHandoff, beforeGst, type ReceiptHandoff } from '../../lib/receipt-handoff';
+import { readInvoiceHandoff, clearInvoiceHandoff, type InvoiceHandoff } from '../../lib/invoice-handoff';
+import { GST_RATES } from '../../lib/gst';
 
 // Same shape the profile page saves.
 const EMPTY_PROFILE = {
@@ -36,6 +38,8 @@ export default function InvoiceEditor() {
   const [isFirstInvoice, setIsFirstInvoice] = useState(false);
   // Set when the editor was opened from a receipt the user just made.
   const [receipt, setReceipt] = useState<ReceiptHandoff | null>(null);
+  // Set when the editor was opened from the free GST invoice generator.
+  const [draft, setDraft] = useState<InvoiceHandoff | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
 
   const [invoiceData, setInvoiceData] = useState({
@@ -114,6 +118,37 @@ export default function InvoiceEditor() {
           source: handoff.source,
           has_payer: !!handoff.payer,
           has_gstin: gstRate !== '0',
+        });
+      }
+
+      const typed = new URLSearchParams(window.location.search).get('from_invoice') === '1'
+        ? readInvoiceHandoff(currentUser.uid) : null;
+      if (typed) {
+        setInvoiceData(prev => ({
+          ...prev,
+          date: typed.date || prev.date,
+          clientName: typed.client.name,
+          clientAddress: typed.client.address,
+          clientGSTIN: typed.client.gstin,
+          isIntraState: String(typed.isIntraState),
+          gstRate: typed.gstRate,
+          hsn: typed.hsn,
+        }));
+        if (typed.items.length) setItems(typed.items);
+        setDraft(typed);
+        if (!savedProfile && typed.seller.name) {
+          setProfile({
+            ...EMPTY_PROFILE, businessName: typed.seller.name, gstin: typed.seller.gstin,
+            address: typed.seller.address, state: typed.seller.state, upiId: typed.seller.upi,
+          });
+          setNeedsProfile(true);
+        }
+        posthog.capture('invoice_prefilled', {
+          source: 'gst_invoice_generator',
+          has_payer: !!typed.client.name,
+          has_gstin: !!typed.seller.gstin,
+          line_items: typed.items.length,
+          lines_left_out: typed.leftOut,
         });
       }
 
@@ -240,7 +275,8 @@ export default function InvoiceEditor() {
     doc2.text(profile?.businessName || 'Your Business', 14, y); y += 6;
     doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
     doc2.setTextColor(100, 110, 130);
-    if (profile?.address) { doc2.text(`${profile.address}, ${profile.city}, ${profile.state} - ${profile.pincode}`, 14, y); y += 5; }
+    const sellerAddress = [profile?.address, profile?.city, [profile?.state, profile?.pincode].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
+    if (profile?.address) { doc2.text(sellerAddress, 14, y); y += 5; }
     if (profile?.gstin) { doc2.text(`GSTIN: ${profile.gstin}`, 14, y); y += 5; }
     if (profile?.phone) { doc2.text(`Phone: ${profile.phone}`, 14, y); y += 5; }
 
@@ -429,6 +465,7 @@ export default function InvoiceEditor() {
         }
       }
       clearReceiptHandoff();
+      if (draft) clearInvoiceHandoff();
 
       posthog.capture(existingId ? 'invoice_updated' : 'invoice_generated', {
         invoice_number: invoiceData.invoiceNumber,
@@ -441,6 +478,7 @@ export default function InvoiceEditor() {
         has_client_email: !!invoiceData.clientEmail,
         has_gstin: !!invoiceData.clientGSTIN,
         from_receipt: !!receipt,
+        from_generator: !!draft,
         is_first_invoice: isFirstInvoice && !existingId,
       });
       setInvoiceSaved(true);
@@ -666,6 +704,14 @@ export default function InvoiceEditor() {
             </div>
           )}
 
+          {draft && !invoiceSaved && (
+            <div className="receipt-note">
+              This is the invoice you just typed, now numbered {invoiceData.invoiceNumber || 'in your own series'}. Check it, then generate the PDF to save it.
+              {draft.leftOut > 0 && ` ${draft.leftOut === 1 ? 'One item has' : `${draft.leftOut} items have`} a different GST rate and ${draft.leftOut === 1 ? 'is' : 'are'} not included, because each invoice here uses one rate. Make a second invoice for ${draft.leftOut === 1 ? 'it' : 'them'}.`}
+              {needsProfile && ` ${profile?.businessName} will be saved as your business name.`}
+            </div>
+          )}
+
           <div className="editor-grid">
             <div>
               <div className="card">
@@ -787,11 +833,10 @@ export default function InvoiceEditor() {
                     <div className="field">
                       <label>GST Rate</label>
                       <select name="gstRate" value={invoiceData.gstRate} onChange={handleChange}>
-                        <option value="0">0% — Exempt</option>
-                        <option value="5">5%</option>
-                        <option value="12">12%</option>
-                        <option value="18">18% — Standard</option>
-                        <option value="28">28% — Luxury</option>
+                        {/* Older invoices can be at 12% or 28%, withdrawn in September 2025. */}
+                        {(GST_RATES.includes(Number(invoiceData.gstRate)) ? GST_RATES : [...GST_RATES, Number(invoiceData.gstRate)].sort((a, b) => a - b)).map(r => (
+                          <option key={r} value={String(r)}>{r}%{r === 0 ? ' — Exempt' : r === 18 ? ' — Standard' : ''}</option>
+                        ))}
                       </select>
                     </div>
                     <div className="field">

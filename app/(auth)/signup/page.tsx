@@ -16,6 +16,7 @@ export default function Signup() {
     /* eslint-disable react-hooks/set-state-in-effect */
     setSwitchHref(authSwitchHref('/login'));
     if (getNextPath('').includes('receipt-generator')) setSub('Free account, takes 30 seconds. Your receipt is saved and ready to download.');
+    if (getNextPath('').includes('from_invoice')) setSub('Free account, takes 30 seconds. The invoice you typed is waiting inside.');
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
   const handleSignup = async (e: React.FormEvent) => {
