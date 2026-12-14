@@ -5,6 +5,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import posthog from 'posthog-js';
 import { db } from '../../lib/firebase';
 import { INVOICE_FROM_RECEIPT_HREF, readReceiptHandoff } from '../../lib/receipt-handoff';
+import { INVOICE_FROM_DRAFT_HREF, readInvoiceHandoff } from '../../lib/invoice-handoff';
 
 /**
  * First-run checklist on the dashboard. Rendered only while the account has no
@@ -14,7 +15,7 @@ import { INVOICE_FROM_RECEIPT_HREF, readReceiptHandoff } from '../../lib/receipt
  * inline, and a separate step would only delay the first invoice.
  */
 export default function FirstInvoiceChecklist({ uid }: { uid: string }) {
-  const [state, setState] = useState<{ profileDone: boolean; hasReceipt: boolean; payer: string; receiptName: string } | null>(null);
+  const [state, setState] = useState<{ profileDone: boolean; hasReceipt: boolean; hasDraft: boolean; payer: string; receiptName: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -28,8 +29,9 @@ export default function FirstInvoiceChecklist({ uid }: { uid: string }) {
       }
       if (!live) return;
       const receipt = readReceiptHandoff(uid);
-      setState({ profileDone, hasReceipt: !!receipt, payer: receipt?.payer || '', receiptName: receipt?.businessName || '' });
-      posthog.capture('onboarding_checklist_shown', { profile_done: profileDone, has_receipt: !!receipt });
+      const draft = readInvoiceHandoff(uid);
+      setState({ profileDone, hasReceipt: !!receipt, hasDraft: !!draft, payer: receipt?.payer || '', receiptName: draft?.seller.name || receipt?.businessName || '' });
+      posthog.capture('onboarding_checklist_shown', { profile_done: profileDone, has_receipt: !!receipt, has_invoice_draft: !!draft });
     })();
     return () => { live = false; };
   }, [uid]);
@@ -48,14 +50,16 @@ export default function FirstInvoiceChecklist({ uid }: { uid: string }) {
     {
       id: 'invoice',
       title: 'Make your first invoice',
-      sub: state.payer
+      sub: state.hasDraft
+        ? 'The invoice you typed is ready. Check it and save it.'
+        : state.payer
         ? `We'll fill in ${state.payer} from your last receipt.`
         : 'Add your customer and the amount, then download the PDF.',
-      href: state.hasReceipt ? INVOICE_FROM_RECEIPT_HREF : '/editor',
+      href: state.hasDraft ? INVOICE_FROM_DRAFT_HREF : state.hasReceipt ? INVOICE_FROM_RECEIPT_HREF : '/editor',
       done: false,
     },
   ];
-  // If the receipt already carries the business name, go straight to the invoice.
+  // If the draft or receipt already carries the business name, go straight to the invoice.
   const nextId = state.profileDone || state.receiptName ? 'invoice' : 'profile';
 
   return (
@@ -75,7 +79,7 @@ export default function FirstInvoiceChecklist({ uid }: { uid: string }) {
             {!s.done && (
               <a
                 href={s.href}
-                onClick={() => posthog.capture('onboarding_step_clicked', { step: s.id, has_receipt: state.hasReceipt })}
+                onClick={() => posthog.capture('onboarding_step_clicked', { step: s.id, has_receipt: state.hasReceipt, has_invoice_draft: state.hasDraft })}
                 style={{
                   fontSize: 13.5, fontWeight: 600, textDecoration: 'none', padding: '9px 16px', borderRadius: 8,
                   border: '1.5px solid #2563eb',

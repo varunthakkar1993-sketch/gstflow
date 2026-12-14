@@ -234,7 +234,7 @@ export default function Page() {
             </div>
 
             <p className="mt-4 text-sm text-slate-500">
-              This is an inter-state example within Maharashtra, so GST splits into CGST and SGST. For a
+              This is an intra-state example within Maharashtra, so GST splits into CGST and SGST. For a
               sale to another state you would show IGST instead. The
               {" "}
               <a href="/gst-invoice-generator" className="font-semibold text-[#2563eb] hover:underline">free generator</a>

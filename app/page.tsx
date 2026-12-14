@@ -158,7 +158,7 @@ export default function Home() {
             <a href="/quotation-generator" className="btn-hero-secondary">Make a Quotation</a>
           </div>
           <p className="mt-3 text-sm text-slate-500">
-            Need a cash, bank or sales receipt? Use the <a href="/receipt-generator" className="underline">online receipt generator</a>.
+            Billing a client? Try the <a href="/gst-invoice-generator" className="underline">free GST invoice generator</a>. Need a cash, bank or sales receipt? Use the <a href="/receipt-generator" className="underline">online receipt generator</a>.
           </p>
           <div className="hero-trust">
             <div className="trust-item"><div className="trust-dot" /> Free to start</div>
@@ -229,7 +229,7 @@ export default function Home() {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             </div>
             <div className="feature-title">GST Invoices</div>
-            <div className="feature-desc">Professional invoices with automatic CGST, SGST & IGST calculation. Supports all slabs: 0%, 5%, 12%, 18%, 28%. PDF in one click.</div>
+            <div className="feature-desc">Professional invoices with automatic CGST, SGST & IGST calculation. Supports all slabs: 0%, 5%, 18%, 40%. PDF in one click.</div>
           </div>
           <div className="feature-card">
             <div className="feature-icon" style={{ background: '#f5f3ff' }}>

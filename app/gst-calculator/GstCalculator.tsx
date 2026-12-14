@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import posthog from "posthog-js";
+import { GST_RATES } from "../../lib/gst";
 
 /**
  * Free GST Calculator (client-side only, no DB).
@@ -9,7 +10,7 @@ import posthog from "posthog-js";
  * with CGST/SGST or IGST split.
  */
 
-const GST_SLABS = [3, 5, 12, 18, 28];
+const GST_SLABS = GST_RATES.filter((r) => r >= 3);
 
 const inr = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
