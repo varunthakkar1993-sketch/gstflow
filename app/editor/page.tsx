@@ -3,14 +3,23 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
-import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, setDoc, query, where, getCountFromServer } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, validateHSN, normalizeGSTIN } from '../../lib/validators';
 import { nextDueDate, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
-import { PAYMENT_TERMS, addDays, formatDate } from '../../lib/payments';
+import { PAYMENT_TERMS, addDays, formatDate, round2 } from '../../lib/payments';
 import { isProUser, drawBrandFooter } from '../../lib/branding';
+import { readReceiptHandoff, clearReceiptHandoff, beforeGst, type ReceiptHandoff } from '../../lib/receipt-handoff';
+
+// Same shape the profile page saves.
+const EMPTY_PROFILE = {
+  businessName: '', ownerName: '', gstin: '', address: '',
+  city: '', state: '', pincode: '', phone: '', email: '',
+  upiId: '', bankName: '', accountNumber: '', ifscCode: '', accountHolder: '',
+  logoBase64: '',
+};
 
 export default function InvoiceEditor() {
   const [user, setUser] = useState<any>(null);
@@ -21,7 +30,13 @@ export default function InvoiceEditor() {
   const [pdfBase64, setPdfBase64] = useState('');
   const [sending, setSending] = useState(false);
   const [editId, setEditId] = useState('');
+  // Set once a new invoice is saved, so "Download Again" updates it instead of adding a copy.
+  const [savedId, setSavedId] = useState('');
   const [isPro, setIsPro] = useState(false);
+  const [isFirstInvoice, setIsFirstInvoice] = useState(false);
+  // Set when the editor was opened from a receipt the user just made.
+  const [receipt, setReceipt] = useState<ReceiptHandoff | null>(null);
+  const [needsProfile, setNeedsProfile] = useState(false);
 
   const [invoiceData, setInvoiceData] = useState({
     invoiceNumber: '',
@@ -45,7 +60,8 @@ export default function InvoiceEditor() {
       if (!currentUser) { window.location.href = '/login'; return; }
       setUser(currentUser);
       const profileSnap = await getDoc(doc(db, 'profiles', currentUser.uid));
-      if (profileSnap.exists()) setProfile(profileSnap.data());
+      const savedProfile: any = profileSnap.exists() ? profileSnap.data() : null;
+      if (savedProfile) setProfile(savedProfile);
       setIsPro(await isProUser(db, currentUser.uid));
 
       // Edit mode: load the existing invoice instead of starting a new one.
@@ -81,9 +97,30 @@ export default function InvoiceEditor() {
         return;
       }
 
+      const handoff = new URLSearchParams(window.location.search).get('from_receipt') === '1'
+        ? readReceiptHandoff(currentUser.uid) : null;
+      if (handoff) {
+        // Only a GST-registered seller can charge GST, so without a GSTIN start at 0%.
+        const gstRate = handoff.gstin || savedProfile?.gstin ? '18' : '0';
+        setInvoiceData(prev => ({ ...prev, clientName: handoff.payer, gstRate }));
+        setItems([{ description: handoff.description, amount: beforeGst(handoff.amount, gstRate) }]);
+        setReceipt(handoff);
+        if (!savedProfile && handoff.businessName) {
+          // Put their business name on this invoice; saved as their profile when they generate it.
+          setProfile({ ...EMPTY_PROFILE, businessName: handoff.businessName, gstin: handoff.gstin });
+          setNeedsProfile(true);
+        }
+        posthog.capture('invoice_prefilled', {
+          source: handoff.source,
+          has_payer: !!handoff.payer,
+          has_gstin: gstRate !== '0',
+        });
+      }
+
       const q = query(collection(db, 'invoices'), where('userId', '==', currentUser.uid));
       const countSnap = await getCountFromServer(q);
       const count = countSnap.data().count + 1;
+      setIsFirstInvoice(count === 1);
       const invoiceNumber = `INV-${String(count).padStart(3, '0')}`;
       setInvoiceData(prev => ({ ...prev, invoiceNumber }));
     });
@@ -147,6 +184,10 @@ export default function InvoiceEditor() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setInvoiceData({ ...invoiceData, [name]: value });
+    // Keep the receipt's total steady when the GST rate changes, unless the amount was edited.
+    if (name === 'gstRate' && receipt && items.length === 1 && items[0].amount === beforeGst(receipt.amount, invoiceData.gstRate)) {
+      setItems([{ ...items[0], amount: beforeGst(receipt.amount, value) }]);
+    }
     if (name === 'clientEmail') setErrors(p => ({ ...p, clientEmail: validateEmail(value) }));
     if (name === 'clientGSTIN') setErrors(p => ({ ...p, clientGSTIN: validateGSTIN(value) }));
     if (name === 'hsn') setErrors(p => ({ ...p, hsn: validateHSN(value) }));
@@ -163,9 +204,9 @@ export default function InvoiceEditor() {
   const filledItems = items.filter(it => it.description.trim() || it.amount);
   const subtotal = items.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
   const rate = parseFloat(invoiceData.gstRate) / 100 || 0;
-  const taxAmount = subtotal * rate;
+  const taxAmount = round2(subtotal * rate);
   const isIntra = invoiceData.isIntraState === 'true';
-  const total = subtotal + taxAmount;
+  const total = round2(subtotal + taxAmount);
 
   const buildPDF = async () => {
     const doc2 = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -272,9 +313,9 @@ export default function InvoiceEditor() {
     doc2.setFontSize(8.5); doc2.setTextColor(100, 110, 130);
     if (isIntra) {
       doc2.text(`CGST (${parseFloat(invoiceData.gstRate) / 2}%)`, 18, y);
-      doc2.text(`Rs. ${taxAmount.toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
+      doc2.text(`Rs. ${(taxAmount / 2).toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
       doc2.text(`SGST (${parseFloat(invoiceData.gstRate) / 2}%)`, 18, y);
-      doc2.text(`Rs. ${taxAmount.toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
+      doc2.text(`Rs. ${(taxAmount / 2).toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
     } else {
       doc2.text(`IGST (${invoiceData.gstRate}%)`, 18, y);
       doc2.text(`Rs. ${taxAmount.toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
@@ -365,18 +406,31 @@ export default function InvoiceEditor() {
         clientPhone: invoiceData.clientPhone.trim(),
       };
 
-      if (editId) {
-        await updateDoc(doc(db, 'invoices', editId), payload);
+      const existingId = editId || savedId;
+      if (existingId) {
+        await updateDoc(doc(db, 'invoices', existingId), payload);
       } else {
-        await addDoc(collection(db, 'invoices'), {
+        const ref = await addDoc(collection(db, 'invoices'), {
           ...payload,
           amountPaid: 0,
           status: 'unpaid',
           createdAt: serverTimestamp(),
         });
+        setSavedId(ref.id);
       }
 
-      posthog.capture(editId ? 'invoice_updated' : 'invoice_generated', {
+      if (needsProfile) {
+        // Best effort: the invoice is already saved, so a failure here must not look like one.
+        try {
+          await setDoc(doc(db, 'profiles', user.uid), profile);
+          setNeedsProfile(false);
+        } catch (err) {
+          posthog.captureException(err);
+        }
+      }
+      clearReceiptHandoff();
+
+      posthog.capture(existingId ? 'invoice_updated' : 'invoice_generated', {
         invoice_number: invoiceData.invoiceNumber,
         total,
         subtotal,
@@ -386,6 +440,8 @@ export default function InvoiceEditor() {
         recurring: invoiceData.recurring,
         has_client_email: !!invoiceData.clientEmail,
         has_gstin: !!invoiceData.clientGSTIN,
+        from_receipt: !!receipt,
+        is_first_invoice: isFirstInvoice && !existingId,
       });
       setInvoiceSaved(true);
     } catch (error) {
@@ -505,6 +561,7 @@ export default function InvoiceEditor() {
         .btn-secondary { background: #f8faff; color: #374151; border: 1.5px solid #e5e9f5; padding: 11px; border-radius: 9px; font-size: 13.5px; font-weight: 500; font-family: 'DM Sans', sans-serif; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
         .btn-secondary:hover { border-color: #2563eb; color: #2563eb; }
         .profile-missing { background: #fffbeb; border: 1px solid #fde68a; border-radius: 9px; padding: 12px 16px; font-size: 13px; color: #92400e; margin-bottom: 20px; }
+        .receipt-note { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 9px; padding: 12px 16px; font-size: 13px; line-height: 1.55; color: #1e3a8a; margin-bottom: 20px; }
         .profile-missing a { color: #2563eb; font-weight: 500; }
       
         .field label { font-size: 13.5px; }
@@ -596,6 +653,16 @@ export default function InvoiceEditor() {
           {!profile && (
             <div className="profile-missing">
               ⚠️ Business profile incomplete. <a href="/profile">Set it up here</a> so your invoices include your details.
+            </div>
+          )}
+
+          {receipt && !invoiceSaved && (
+            <div className="receipt-note">
+              Filled in from your receipt{receipt.amount > 0 ? ` for Rs. ${receipt.amount.toLocaleString('en-IN')}` : ''}. Add what you sold, check the details, then generate the PDF.
+              {invoiceData.gstRate === '0' && !receipt.gstin && !profile?.gstin
+                ? ' GST is set to 0% because we have no GSTIN for your business. If you are registered, add it in your profile and pick your rate.'
+                : receipt.amount > 0 && invoiceData.gstRate !== '0' ? ` The line amount is before ${invoiceData.gstRate}% GST, worked back from what you received.` : ''}
+              {needsProfile && ` ${profile?.businessName} will be saved as your business name.`}
             </div>
           )}
 
@@ -764,7 +831,7 @@ export default function InvoiceEditor() {
                     <div className="summary-business">
                       <div className="summary-business-name">{profile.businessName}</div>
                       <div className="summary-business-detail">{profile.gstin ? `GSTIN: ${profile.gstin}` : 'No GSTIN set'}</div>
-                      <div className="summary-business-detail">{profile.city}, {profile.state}</div>
+                      <div className="summary-business-detail">{[profile.city, profile.state].filter(Boolean).join(', ')}</div>
                     </div>
                   )}
 
