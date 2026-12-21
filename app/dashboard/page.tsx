@@ -1,5 +1,6 @@
 'use client';
 
+import { activeInvoices, isCancelled } from '../../lib/invoice-cancel';
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
@@ -71,24 +72,27 @@ export default function Dashboard() {
     });
   };
 
-  const totalRevenue = invoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
+  // Cancelled invoices stay in the list (the number is used) but count for nothing.
+  const live = activeInvoices(invoices);
+  const totalRevenue = live.reduce((sum, inv) => sum + (inv.total || 0), 0);
   // Collected reflects money actually received, including part payments.
-  const paidRevenue = invoices.reduce((sum, inv) => {
+  const paidRevenue = live.reduce((sum, inv) => {
     const recorded = Number(inv.amountPaid) || 0;
     if (recorded > 0) return sum + recorded;
     return sum + (inv.status === 'paid' ? (inv.total || 0) : 0);
   }, 0);
-  const unpaidCount = invoices.filter(i => paymentStatus(i.total || 0, i.amountPaid || 0) !== 'paid').length;
-  const outstandingTotal = invoices.reduce((sum, inv) => sum + balanceDue(inv.total || 0, inv.amountPaid || 0), 0);
-  const dueRecurring = invoices.filter(inv => inv.recurring && inv.recurring !== 'none' && isDue(inv.nextDue));
+  const unpaidCount = live.filter(i => paymentStatus(i.total || 0, i.amountPaid || 0) !== 'paid').length;
+  const outstandingTotal = live.reduce((sum, inv) => sum + balanceDue(inv.total || 0, inv.amountPaid || 0), 0);
+  const dueRecurring = live.filter(inv => inv.recurring && inv.recurring !== 'none' && isDue(inv.nextDue));
   const thisMonth = invoices.filter(inv => {
     if (!inv.date) return false;
     const d = new Date(inv.date);
     const now = new Date();
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   });
-  const thisMonthRevenue = thisMonth.reduce((sum, inv) => sum + (inv.total || 0), 0);
-  const thisMonthGST = thisMonth.reduce((sum, inv) => sum + (inv.amount || 0) * (parseFloat(inv.gstRate) || 0) / 100, 0);
+  const thisMonthLive = activeInvoices(thisMonth);
+  const thisMonthRevenue = thisMonthLive.reduce((sum, inv) => sum + (inv.total || 0), 0);
+  const thisMonthGST = thisMonthLive.reduce((sum, inv) => sum + (inv.amount || 0) * (parseFloat(inv.gstRate) || 0) / 100, 0);
   const thisMonthInvoiceCount = thisMonth.length;
   const freeLimit = 5;
   const atLimit = !isPro && thisMonthInvoiceCount >= freeLimit;
@@ -481,7 +485,7 @@ export default function Dashboard() {
                     <div className="inv-client">{inv.clientName || '—'}</div>
                     <div className="inv-client-email">{inv.clientEmail || ''}</div>
                   </div>
-                  <div className="inv-amount">
+                  <div className="inv-amount" style={isCancelled(inv) ? { textDecoration: 'line-through', color: '#9ca3af' } : undefined}>
                     Rs. {(inv.total || 0).toLocaleString('en-IN')}
                     {(inv.amountPaid || 0) > 0 && balanceDue(inv.total || 0, inv.amountPaid || 0) > 0 && (
                       <div style={{ fontSize: 11, color: '#d97706', fontWeight: 500 }}>
@@ -491,7 +495,11 @@ export default function Dashboard() {
                   </div>
                   <div className="inv-date">{inv.date || '—'}</div>
                   <div>
-                    {(inv.amountPaid || 0) > 0 ? (
+                    {isCancelled(inv) ? (
+                      <a href={`/invoice/${inv.id}`} className="status-badge" style={{ background: '#f3f4f6', color: '#6b7280', textDecoration: 'none' }}>
+                        ✕ Cancelled
+                      </a>
+                    ) : (inv.amountPaid || 0) > 0 ? (
                       <a href={`/invoice/${inv.id}`} className="status-badge" style={{ ...statusStyle(paymentStatus(inv.total || 0, inv.amountPaid || 0)), textDecoration: 'none' }}>
                         {statusLabel(paymentStatus(inv.total || 0, inv.amountPaid || 0))}
                       </a>

@@ -87,7 +87,9 @@ export function ageBucket(overdueDays: number): AgeBucket {
   return '90+';
 }
 
-export function outstandingOf(inv: { total?: number; amountPaid?: number }): number {
+export function outstandingOf(inv: { total?: number; amountPaid?: number; cancelled?: boolean }): number {
+  // A cancelled invoice is no longer owed.
+  if (inv.cancelled === true) return 0;
   return balanceDue(inv.total || 0, inv.amountPaid || 0);
 }
 

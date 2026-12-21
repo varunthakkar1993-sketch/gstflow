@@ -1,5 +1,6 @@
 'use client';
 
+import { activeInvoices } from '../../lib/invoice-cancel';
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
@@ -36,7 +37,7 @@ export default function ClientsPage() {
         getDocs(query(collection(db, 'invoices'), where('userId', '==', uid))),
       ]);
       setClients(cSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-      setInvoices(iSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setInvoices(activeInvoices(iSnap.docs.map(d => ({ id: d.id, ...d.data() } as any))));
     } catch (err: any) {
       console.error(err?.message);
     }

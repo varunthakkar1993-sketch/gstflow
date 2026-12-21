@@ -124,6 +124,13 @@ export default function Gstr1Page() {
     result.hsn.forEach(r => hsn.push([r.hsn_sc, r.desc, r.uqc, r.qty, r.rate, r.total, r.txval, r.iamt, r.camt, r.samt] as any));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hsn), 'HSN');
 
+    if (result.docs) {
+      const d = result.docs;
+      const docs = [['Nature of Document','Sr. No. From','Sr. No. To','Total Number','Cancelled','Net Issued'],
+        ['Invoices for outward supply', d.from, d.to, d.total, d.cancelled, d.netIssued]];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(docs as any), 'Docs');
+    }
+
     if (result.warnings.length) {
       const warn = [['Invoice','Note']];
       result.warnings.forEach(w => warn.push([w.invoiceNumber, w.message]));
@@ -315,6 +322,12 @@ export default function Gstr1Page() {
                   <div className="summary-box-value">{result.totals.count}</div>
                 </div>
               </div>
+
+              {result.docs && result.docs.cancelled > 0 && (
+                <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px' }}>
+                  Documents issued: {result.docs.from} to {result.docs.to}, {result.docs.total} in total, {result.docs.cancelled} cancelled. Cancelled invoices are left out of the tax figures and reported in the Documents issued table.
+                </p>
+              )}
 
               {result.warnings.length > 0 && (
                 <div className="warn-box">
