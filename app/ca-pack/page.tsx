@@ -1,5 +1,6 @@
 'use client';
 
+import { activeInvoices, isCancelled } from '../../lib/invoice-cancel';
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
@@ -100,7 +101,9 @@ export default function CaPackPage() {
       const wb = XLSX.utils.book_new();
       const g = data.gst;
       const period = `${MONTHS[month]} ${year}`;
-      const sales = data.invoices.reduce((s, i) => s + (Number(i.total) || 0), 0);
+      const active = activeInvoices(data.invoices);
+      const cancelledCount = data.invoices.length - active.length;
+      const sales = active.reduce((s, i) => s + (Number(i.total) || 0), 0);
       const received = data.payments.reduce((s, p) => s + p.amount, 0);
       const outstanding = data.receivables.reduce((s, i) => s + outstandingOf(i), 0);
 
@@ -112,7 +115,8 @@ export default function CaPackPage() {
         ['Generated on', new Date().toLocaleDateString('en-IN')],
         [],
         ['SALES (Outward supplies)', 'Value (Rs.)'],
-        ['Invoices issued', data.invoices.length],
+        ['Invoices issued', active.length],
+        ['Invoices cancelled', cancelledCount],
         ['Taxable value (after credit notes)', g.outward.taxableValue],
         ['Nil-rated / exempt value', g.nilExempt.taxableValue],
         ['CGST', g.outward.cgst],
@@ -152,6 +156,15 @@ export default function CaPackPage() {
         'CGST', 'SGST', 'IGST', 'Invoice Total', 'Received', 'Balance', 'Status', 'Due Date',
       ]];
       data.invoices.forEach(i => {
+        if (isCancelled(i)) {
+          // Kept in the register so the number series has no gaps; carries no value.
+          salesRows.push([
+            i.invoiceNumber || '', i.date || '', i.clientName || '', i.clientGSTIN || '',
+            '', i.hsn || '', 0, 0, 0, 0, 0, 0, 0, 0,
+            `Cancelled${i.cancelReason ? ' — ' + i.cancelReason : ''}`, '',
+          ]);
+          return;
+        }
         const taxable = Number(i.amount) || 0;
         const rate = parseFloat(i.gstRate) || 0;
         const tax = round2(taxable * rate / 100);
@@ -253,7 +266,7 @@ export default function CaPackPage() {
       {data && (
         <>
           <div className="grid">
-            <div className="card"><div className="label">Sales (taxable)</div><div className="value">{inr(data.gst.outward.taxableValue)}</div><div className="sub">{data.invoices.length} invoices</div></div>
+            <div className="card"><div className="label">Sales (taxable)</div><div className="value">{inr(data.gst.outward.taxableValue)}</div><div className="sub">{activeInvoices(data.invoices).length} invoices</div></div>
             <div className="card"><div className="label">Output GST</div><div className="value">{inr(data.gst.outward.totalTax)}</div><div className="sub">{data.creditNotes.length} credit notes</div></div>
             <div className="card"><div className="label">Input credit</div><div className="value">{inr(data.gst.itc.total)}</div><div className="sub">{data.expenses.length} expenses</div></div>
             <div className="card"><div className="label">Net GST payable</div><div className="value" style={{ color: data.gst.net.total > 0 ? '#dc2626' : '#16a34a' }}>{inr(data.gst.net.total)}</div><div className="sub">Before any carried-forward credit</div></div>

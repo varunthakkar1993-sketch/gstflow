@@ -1,5 +1,6 @@
 'use client';
 
+import { isCancelled } from '../../lib/invoice-cancel';
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
@@ -39,7 +40,7 @@ export default function Reports() {
       const monthInvoices = isnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .filter((inv: any) => {
-          if (!inv.date) return false;
+          if (!inv.date || isCancelled(inv)) return false;
           const d = new Date(inv.date);
           return d.getMonth() === month && d.getFullYear() === year;
         })

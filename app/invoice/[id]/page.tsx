@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../../lib/firebase';
-import { doc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 import posthog from 'posthog-js';
 import { paymentStatus, balanceDue } from '../../../lib/recurring';
 import { isProUser, drawBrandFooter } from '../../../lib/branding';
+import { isCancelled, deleteBlocker } from '../../../lib/invoice-cancel';
 import { PAYMENT_MODES, PaymentEntry, round2, todayISO, effectiveDueDate, daysOverdue, formatDate, whatsAppLink, toWhatsAppNumber } from '../../../lib/payments';
 
 export default function InvoiceDetail() {
@@ -27,6 +28,10 @@ export default function InvoiceDetail() {
   const [showMenu, setShowMenu] = useState(false);
   const [clientPhone, setClientPhone] = useState('');
   const [payForm, setPayForm] = useState<{ amount: string; date: string; mode: string; note: string } | null>(null);
+  // Cancel / delete panel.
+  const [manage, setManage] = useState<'cancel' | 'delete' | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [creditNoteCount, setCreditNoteCount] = useState(0);
 
   useEffect(() => {
     if (!id) return;
@@ -51,6 +56,10 @@ export default function InvoiceDetail() {
           }
         }
         if (profileSnap.exists()) setProfile(profileSnap.data());
+        try {
+          const cn = await getDocs(query(collection(db, 'creditNotes'), where('userId', '==', currentUser.uid)));
+          setCreditNoteCount(cn.docs.filter(d => (d.data() as any).invoiceId === id).length);
+        } catch (e) {}
         setIsPro(await isProUser(db, currentUser.uid));
       } catch (err) {
         console.error(err);
@@ -143,6 +152,13 @@ export default function InvoiceDetail() {
     doc2.setFontSize(9); doc2.setFont('helvetica', 'normal');
     doc2.setTextColor(60, 70, 90);
     doc2.text('Thank you for your business!', 20, y);
+    if (isCancelled(invoice)) {
+      doc2.setFontSize(64); doc2.setFont('helvetica', 'bold');
+      doc2.setTextColor(220, 38, 38);
+      doc2.text('CANCELLED', pageWidth / 2, 160, { align: 'center', angle: 30 });
+      doc2.setFontSize(9); doc2.setFont('helvetica', 'normal');
+      doc2.setTextColor(60, 70, 90);
+    }
     drawBrandFooter(doc2, !isPro);
     return doc2;
   };
@@ -233,6 +249,55 @@ export default function InvoiceDetail() {
     } catch {
       alert('Could not remove the payment.');
     } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelInvoice = async () => {
+    const blocker = (Number(invoice.amountPaid) || 0) > 0
+      ? 'This invoice has payments recorded. Remove them first, or issue a credit note instead of cancelling.'
+      : null;
+    if (blocker) { alert(blocker); return; }
+    setSaving(true);
+    try {
+      const patch = { cancelled: true, cancelledAt: new Date().toISOString(), cancelReason: cancelReason.trim() };
+      await updateDoc(doc(db, 'invoices', id), patch);
+      setInvoice((prev: any) => ({ ...prev, ...patch }));
+      setManage(null);
+      posthog.capture('invoice_cancelled', { invoice_number: invoice.invoiceNumber, invoice_total: invoice.total, has_reason: !!patch.cancelReason });
+    } catch (err) {
+      console.error(err);
+      alert('Could not cancel the invoice. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const restoreInvoice = async () => {
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'invoices', id), { cancelled: false, cancelledAt: null, cancelReason: '' });
+      setInvoice((prev: any) => ({ ...prev, cancelled: false, cancelledAt: null, cancelReason: '' }));
+      posthog.capture('invoice_restored', { invoice_number: invoice.invoiceNumber });
+    } catch (err) {
+      console.error(err);
+      alert('Could not restore the invoice. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteInvoice = async () => {
+    const blocker = deleteBlocker(invoice, creditNoteCount);
+    if (blocker) { alert(blocker); return; }
+    setSaving(true);
+    try {
+      await deleteDoc(doc(db, 'invoices', id));
+      posthog.capture('invoice_deleted', { invoice_number: invoice.invoiceNumber, invoice_total: invoice.total, was_cancelled: isCancelled(invoice) });
+      window.location.href = '/dashboard';
+    } catch (err) {
+      console.error(err);
+      alert('Could not delete the invoice. Please try again.');
       setSaving(false);
     }
   };
@@ -344,7 +409,10 @@ export default function InvoiceDetail() {
   );
 
   const taxAmount = (invoice.amount || 0) * (parseFloat(invoice.gstRate) / 100);
-  const outstanding = balanceDue(invoice.total || 0, invoice.amountPaid || 0);
+  const cancelled = isCancelled(invoice);
+  const outstanding = cancelled ? 0 : balanceDue(invoice.total || 0, invoice.amountPaid || 0);
+  const hasPayments = (Number(invoice.amountPaid) || 0) > 0;
+  const delBlocker = deleteBlocker(invoice, creditNoteCount);
   const derivedStatus = paymentStatus(invoice.total || 0, invoice.amountPaid || 0);
   const lateDays = daysOverdue(invoice);
   const paymentLog: PaymentEntry[] = invoice.payments || [];
@@ -396,6 +464,19 @@ export default function InvoiceDetail() {
         .pay-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
         .pay-remove { background: none; border: none; color: #9ca3af; font-size: 12px; cursor: pointer; font-family: inherit; }
         .pay-remove:hover { color: #dc2626; }
+        .cancel-banner { margin: 0 32px; padding: 14px 18px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; font-size: 13.5px; color: #4b5563; line-height: 1.55; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .cancel-banner b { color: #111827; }
+        .manage-bar { padding: 12px 32px 20px; display: flex; gap: 20px; background: #f8faff; }
+        .link-btn { background: none; border: none; padding: 0; font-family: inherit; font-size: 13px; color: #6b7280; cursor: pointer; text-decoration: underline; }
+        .link-btn:hover { color: #374151; }
+        .link-btn.danger:hover { color: #dc2626; }
+        .manage-panel { margin: 0 32px 24px; padding: 18px; border: 1px solid #fecaca; background: #fff7f7; border-radius: 10px; font-size: 13.5px; color: #4b5563; line-height: 1.55; }
+        .manage-panel h4 { font-size: 15px; color: #111827; margin-bottom: 6px; }
+        .manage-panel .pay-input { width: 100%; margin-top: 12px; padding: 9px 12px; border: 1.5px solid #e5e9f5; border-radius: 8px; font-family: inherit; font-size: 14px; }
+        .manage-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+        .btn-danger { background: #dc2626; color: #fff; border: none; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-danger:disabled { opacity: 0.6; }
         .pay-form { margin-top: 24px; padding: 18px; background: #f8faff; border: 1px solid #e5e9f5; border-radius: 10px; }
         .pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .pay-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: #374151; font-weight: 500; }
@@ -485,20 +566,33 @@ export default function InvoiceDetail() {
               <div>
                 <div className="inv-title">{invoice.invoiceNumber}</div>
                 <div className="inv-meta">{invoice.date} · {invoice.clientName || '—'}</div>
-                <div className="inv-meta" style={{ color: outstanding > 0 && lateDays > 0 ? '#dc2626' : '#9ca3af' }}>
+                {!cancelled && <div className="inv-meta" style={{ color: outstanding > 0 && lateDays > 0 ? '#dc2626' : '#9ca3af' }}>
                   Due {formatDate(effectiveDueDate(invoice))}
                   {outstanding > 0 && lateDays > 0 && ` · ${lateDays} day${lateDays !== 1 ? 's' : ''} overdue`}
                   {outstanding > 0 && lateDays === 0 && ' · due today'}
-                </div>
+                </div>}
               </div>
-              <span className="status-badge" style={
+              {cancelled ? (
+                <span className="status-badge" style={{ background: '#f3f4f6', color: '#6b7280' }}>✕ Cancelled</span>
+              ) : <span className="status-badge" style={
                 derivedStatus === 'paid' ? { background: '#dcfce7', color: '#16a34a' } :
                 derivedStatus === 'partial' ? { background: '#fff7ed', color: '#d97706' } :
                 { background: '#fee2e2', color: '#dc2626' }
               }>
                 {derivedStatus === 'paid' ? '✓ Paid' : derivedStatus === 'partial' ? '◑ Part paid' : '⚠ Unpaid'}
-              </span>
+              </span>}
             </div>
+
+            {cancelled && (
+              <div className="cancel-banner">
+                <div>
+                  <b>This invoice is cancelled.</b> Its number stays in your series and it shows as cancelled in GSTR-1 (Documents issued). It is left out of sales, GST, Who Owes Me and the CA pack.
+                  {invoice.cancelReason ? <> Reason: {invoice.cancelReason}.</> : null}
+                  {invoice.cancelledAt ? <> Cancelled on {formatDate(String(invoice.cancelledAt).slice(0, 10))}.</> : null}
+                </div>
+                <button className="btn btn-outline" onClick={restoreInvoice} disabled={saving}>Undo cancel</button>
+              </div>
+            )}
 
             <div className="inv-body">
               <div className="inv-grid">
@@ -615,6 +709,7 @@ export default function InvoiceDetail() {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 {downloading ? 'Generating…' : 'Download PDF'}
               </button>
+              {!cancelled && <>
               <button onClick={handleEmail} disabled={sending} className="btn btn-primary">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                 {sending ? 'Sending…' : 'Email to Client'}
@@ -623,6 +718,7 @@ export default function InvoiceDetail() {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
                 WhatsApp
               </button>
+              </>}
               {outstanding > 0 && (
                 <>
                   <button onClick={openPayForm} disabled={saving} className="btn btn-green">
@@ -633,10 +729,55 @@ export default function InvoiceDetail() {
                   <button onClick={remindWhatsApp} className="btn btn-outline">Remind on WhatsApp</button>
                 </>
               )}
-              <a href={`/editor?edit=${invoice.id}`} className="btn btn-outline">Edit</a>
-              <a href={`/credit-note-editor?invoice=${invoice.id}`} className="btn btn-outline">Credit Note</a>
+              {!cancelled && <>
+                <a href={`/editor?edit=${invoice.id}`} className="btn btn-outline">Edit</a>
+                <a href={`/credit-note-editor?invoice=${invoice.id}`} className="btn btn-outline">Credit Note</a>
+              </>}
               <a href="/dashboard" className="btn btn-outline">← Back</a>
             </div>
+
+            <div className="manage-bar">
+              {!cancelled && (
+                <button className="link-btn" onClick={() => setManage(manage === 'cancel' ? null : 'cancel')}>Cancel invoice</button>
+              )}
+              <button className="link-btn danger" onClick={() => setManage(manage === 'delete' ? null : 'delete')}>Delete invoice</button>
+            </div>
+
+            {manage === 'cancel' && (
+              <div className="manage-panel">
+                <h4>Cancel {invoice.invoiceNumber}?</h4>
+                {hasPayments ? (
+                  <p>This invoice has payments recorded, so it can&apos;t be cancelled. Remove the payments first, or issue a credit note for the amount you want to reverse.</p>
+                ) : (
+                  <>
+                    <p>Use this if the invoice was sent to the client or already reported. The number stays used, the invoice is marked cancelled, and it is left out of sales, GST and receivables. You can undo it later.</p>
+                    <input className="pay-input" placeholder="Reason (optional), e.g. wrong amount, order cancelled" value={cancelReason} onChange={e => setCancelReason(e.target.value)} maxLength={120} />
+                    <div className="manage-actions">
+                      <button className="btn btn-danger" onClick={cancelInvoice} disabled={saving}>{saving ? 'Cancelling…' : 'Cancel invoice'}</button>
+                      <button className="btn btn-outline" onClick={() => setManage(null)}>Keep it</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {manage === 'delete' && (
+              <div className="manage-panel">
+                <h4>Delete {invoice.invoiceNumber} for good?</h4>
+                {delBlocker ? (
+                  <p>{delBlocker}</p>
+                ) : (
+                  <>
+                    <p>Only delete test invoices or ones you never sent. Deleting removes it everywhere and can&apos;t be undone. If the client has seen it or you&apos;ve filed it in GSTR-1, cancel it instead so your invoice numbers have no gaps.</p>
+                    <div className="manage-actions">
+                      <button className="btn btn-danger" onClick={deleteInvoice} disabled={saving}>{saving ? 'Deleting…' : 'Delete permanently'}</button>
+                      {!cancelled && <button className="btn btn-outline" onClick={() => setManage('cancel')}>Cancel it instead</button>}
+                      <button className="btn btn-outline" onClick={() => setManage(null)}>Keep it</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </main>
       </div>

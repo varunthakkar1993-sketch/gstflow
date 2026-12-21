@@ -10,6 +10,7 @@
 // - Expenses carry no intra/inter flag, so ITC cannot be head-split from data.
 //   We default eligible ITC to CGST + SGST (half each), the common case for local
 //   SME purchases, and flag it for the CA to reclassify any inter-state (IGST) buys.
+import { activeInvoices } from './invoice-cancel';
 
 import { InvoiceLike } from './gstr1';
 
@@ -42,13 +43,14 @@ function round2(n: number): number {
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 export function buildGstr3b(
-  invoices: InvoiceLike[],
+  allInvoices: InvoiceLike[],
   expenses: ExpenseLike[],
   month: number,
   year: number,
   creditNotes: Array<{ amount?: number; gstRate?: string | number; isIntraState?: boolean }> = [],
 ): Gstr3bResult {
   const warnings: Gstr3bWarning[] = [];
+  const invoices = activeInvoices(allInvoices as Array<InvoiceLike & { cancelled?: boolean }>);
 
   let oTax = 0, oIgst = 0, oCgst = 0, oSgst = 0, oTaxable = 0, nilTaxable = 0;
 

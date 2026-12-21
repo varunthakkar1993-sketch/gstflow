@@ -9,6 +9,7 @@
 // - Place of supply is a 2-digit state code. For B2B it comes from the client GSTIN;
 //   for intra-state supplies it is the supplier's own state.
 // - Tax split: intra-state => CGST + SGST (half each); inter-state => IGST.
+import { activeInvoices, invoiceDocSummary, type DocIssueRow } from './invoice-cancel';
 
 export const B2CL_THRESHOLD = 100000; // Rs 1 lakh, inter-state B2C
 
@@ -102,6 +103,7 @@ export interface InvoiceLike {
   hsn?: string;             // optional HSN/SAC code
   unit?: string;            // optional UQC, e.g. NOS / OTH
   description?: string;
+  cancelled?: boolean;      // cancelled invoices only appear in Documents issued
 }
 
 export interface ProfileLike {
@@ -161,6 +163,7 @@ export interface Gstr1Result {
   b2cs: B2CSRow[];
   cdnr: CDNRRow[];
   hsn: HSNRow[];
+  docs: DocIssueRow | null; // Table 13, Documents issued (cancelled included)
   totals: { taxable: number; igst: number; cgst: number; sgst: number; invoiceValue: number; count: number; creditTaxable: number; creditTax: number };
   warnings: Gstr1Warning[];
   json: any;             // GSTN GSTR-1 upload schema
@@ -179,13 +182,16 @@ function isoToDdmmyyyy(iso?: string): string {
 
 // month is 0-indexed (Jan = 0), matching JS Date + the reports page.
 export function buildGstr1(
-  invoices: InvoiceLike[],
+  allInvoices: InvoiceLike[],
   profile: ProfileLike,
   month: number,
   year: number,
   creditNotes: CreditNoteLike[] = [],
 ): Gstr1Result {
   const warnings: Gstr1Warning[] = [];
+  // Cancelled invoices carry no tax; they only show in Documents issued.
+  const invoices = activeInvoices(allInvoices);
+  const docs = invoiceDocSummary(allInvoices);
   const supplierGstin = (profile.gstin || '').trim().toUpperCase();
   const supplierState = stateCodeFromGSTIN(supplierGstin) || stateCodeFromName(profile.state);
 
@@ -328,13 +334,13 @@ export function buildGstr1(
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const period = `${MONTHS[month]} ${year}`;
 
-  const json = buildGstnJson(supplierGstin, fp, b2b, b2cl, b2cs, hsn, cdnr);
+  const json = buildGstnJson(supplierGstin, fp, b2b, b2cl, b2cs, hsn, cdnr, docs);
 
   return {
     gstin: supplierGstin,
     fp,
     period,
-    b2b, b2cl, b2cs, cdnr, hsn,
+    b2b, b2cl, b2cs, cdnr, hsn, docs,
     totals: {
       taxable: round2(tTax), igst: round2(tIgst), cgst: round2(tCgst), sgst: round2(tSgst),
       invoiceValue: round2(tVal), count: invoices.length,
@@ -346,7 +352,7 @@ export function buildGstr1(
 }
 
 // GSTN GSTR-1 upload schema (portal-importable JSON).
-function buildGstnJson(gstin: string, fp: string, b2b: B2BRow[], b2cl: B2CLRow[], b2cs: B2CSRow[], hsn: HSNRow[], cdnr: CDNRRow[] = []) {
+function buildGstnJson(gstin: string, fp: string, b2b: B2BRow[], b2cl: B2CLRow[], b2cs: B2CSRow[], hsn: HSNRow[], cdnr: CDNRRow[] = [], docs: DocIssueRow | null = null) {
   // B2B grouped by counterparty GSTIN.
   const b2bByCtin = new Map<string, B2BRow[]>();
   for (const r of b2b) {
@@ -444,5 +450,14 @@ function buildGstnJson(gstin: string, fp: string, b2b: B2BRow[], b2cl: B2CLRow[]
   if (b2csJson.length) out.b2cs = b2csJson;
   if (cdnrJson.length) out.cdnr = cdnrJson;
   if (hsnJson.data.length) out.hsn = hsnJson;
+  if (docs) {
+    // doc_num 1 = Invoices for outward supply.
+    out.doc_issue = {
+      doc_det: [{
+        doc_num: 1,
+        docs: [{ num: 1, from: docs.from, to: docs.to, totnum: docs.total, cancel: docs.cancelled, net_issue: docs.netIssued }],
+      }],
+    };
+  }
   return out;
 }
