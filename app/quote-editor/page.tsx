@@ -8,6 +8,7 @@ import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCoun
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, normalizeGSTIN } from '../../lib/validators';
+import { todayISO } from '../../lib/payments';
 
 type Item = { description: string; amount: string };
 
@@ -25,12 +26,12 @@ export default function QuoteEditor() {
   const defaultValidUntil = () => {
     const d = new Date();
     d.setDate(d.getDate() + 15);
-    return d.toISOString().split('T')[0];
+    return todayISO(d);
   };
 
   const [quoteData, setQuoteData] = useState({
     quoteNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: todayISO(),
     validUntil: defaultValidUntil(),
     clientName: '',
     clientEmail: '',

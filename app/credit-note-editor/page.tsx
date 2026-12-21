@@ -8,6 +8,7 @@ import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCoun
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, normalizeGSTIN } from '../../lib/validators';
+import { todayISO } from '../../lib/payments';
 
 const REASONS = [
   'Sales return',
@@ -30,7 +31,7 @@ export default function CreditNoteEditor() {
 
   const [data, setData] = useState({
     creditNoteNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: todayISO(),
     invoiceRef: '',
     invoiceDate: '',
     clientName: '',
@@ -194,6 +195,11 @@ export default function CreditNoteEditor() {
     if (emailErr || gstinErr) return;
     if (!data.clientName.trim()) { alert('Please enter a client name.'); return; }
     if (taxable <= 0) { alert('Enter the amount being credited.'); return; }
+    if (linkedInvoice?.cancelled === true) {
+      // Already left out of GSTR-1, so a credit note would reduce GST twice.
+      alert(`${linkedInvoice.invoiceNumber} is cancelled, so it needs no credit note. Undo the cancel first if you want to credit it instead.`);
+      return;
+    }
     if (linkedInvoice && taxable > (linkedInvoice.amount || 0) + 0.01) {
       if (!confirm('This credit is larger than the original invoice taxable value. Continue anyway?')) return;
     }

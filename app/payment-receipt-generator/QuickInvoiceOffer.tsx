@@ -28,11 +28,31 @@ export default function QuickInvoiceOffer(props: {
   sellerGstin: string;
   source: string;
 }) {
-  const { user, amount, date, sellerGstin, source } = props;
+  const { user, amount, date, source } = props;
   const [payer, setPayer] = useState(props.payer);
   const [description, setDescription] = useState(props.description);
+  // The GSTIN in their business profile counts too, so a registered seller who
+  // left it off the receipt still gets GST on the invoice (same rule as the editor).
+  const [profileGstin, setProfileGstin] = useState("");
+  const [gstChecked, setGstChecked] = useState(!!props.sellerGstin);
+  const sellerGstin = props.sellerGstin || profileGstin;
   // Only a GST-registered seller can charge GST.
-  const [gstRate, setGstRate] = useState(sellerGstin ? "18" : "0");
+  const [gstRate, setGstRate] = useState(props.sellerGstin ? "18" : "0");
+
+  useEffect(() => {
+    if (props.sellerGstin) return;
+    let live = true;
+    import("../../lib/quick-invoice")
+      .then((m) => m.profileGstin(user.uid))
+      .then((g) => {
+        if (!live || !g) return;
+        setProfileGstin(g);
+        setGstRate("18");
+      })
+      .catch(() => {})
+      .finally(() => { if (live) setGstChecked(true); });
+    return () => { live = false; };
+  }, [props.sellerGstin, user.uid]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ id: string; invoiceNumber: string } | null>(null);
@@ -145,7 +165,7 @@ export default function QuickInvoiceOffer(props: {
       {error ? <p className="mt-2 text-[13px] font-semibold text-red-600">{error}</p> : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button onClick={makeInvoice} disabled={busy}
+        <button onClick={makeInvoice} disabled={busy || !gstChecked}
           className="rounded-lg bg-[#2563eb] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
           {busy ? "Making invoice…" : "⬇ Download invoice"}
         </button>

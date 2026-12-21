@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { collection, query, where, getDocs, orderBy, addDoc, serverTimestamp, doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { todayISO } from '../../lib/payments';
 
 const CATEGORIES = ['Software', 'Travel', 'Office', 'Contractor', 'Marketing', 'Meals', 'Tax', 'Other'];
 const categoryColors: Record<string, { bg: string; color: string }> = {
@@ -79,7 +80,7 @@ export default function ExpensesPage() {
     }
   };
   const [form, setForm] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: todayISO(),
     category: 'Software',
     description: '',
     vendor: '',
@@ -134,7 +135,7 @@ export default function ExpensesPage() {
           billPhotoBase64: billPhotoBase64 || '',
           createdAt: serverTimestamp(),
         });
-      setForm({ date: new Date().toISOString().split('T')[0], category: 'Software', description: '', vendor: '', amount: '', reference: '', gstRate: '0', isIntraState: 'true', paymentStatus: 'unpaid' });
+      setForm({ date: todayISO(), category: 'Software', description: '', vendor: '', amount: '', reference: '', gstRate: '0', isIntraState: 'true', paymentStatus: 'unpaid' });
       setBillPhotoBase64('');
       setBillPhotoName('');
       setShowForm(false);
@@ -154,7 +155,7 @@ export default function ExpensesPage() {
 
   const togglePaid = async (exp: any) => {
     const nowPaid = exp.paymentStatus !== 'paid';
-    const paidDate = nowPaid ? new Date().toISOString().split('T')[0] : '';
+    const paidDate = nowPaid ? todayISO() : '';
     // optimistic update
     setExpenses(prev => prev.map(e => e.id === exp.id ? { ...e, paymentStatus: nowPaid ? 'paid' : 'unpaid', paidDate } : e));
     try {

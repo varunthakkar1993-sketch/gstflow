@@ -3,14 +3,15 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
-import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, setDoc, query, where, getCountFromServer } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, setDoc } from 'firebase/firestore';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, validateHSN, normalizeGSTIN } from '../../lib/validators';
-import { nextDueDate, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
+import { nextDueDate, paymentStatus, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
 import { PAYMENT_TERMS, addDays, formatDate, round2, todayISO } from '../../lib/payments';
 import { isProUser } from '../../lib/branding';
 import { buildInvoicePdf } from '../../lib/invoice-pdf';
-import { readReceiptHandoff, clearReceiptHandoff, beforeGst, type ReceiptHandoff } from '../../lib/receipt-handoff';
+import { readReceiptHandoff, clearReceiptHandoff, beforeGst, validGstin, type ReceiptHandoff } from '../../lib/receipt-handoff';
+import { nextInvoiceNumber } from '../../lib/invoice-number';
 import { readInvoiceHandoff, clearInvoiceHandoff, type InvoiceHandoff } from '../../lib/invoice-handoff';
 import { GST_RATES } from '../../lib/gst';
 
@@ -40,6 +41,9 @@ export default function InvoiceEditor() {
   // Set when the editor was opened from the free GST invoice generator.
   const [draft, setDraft] = useState<InvoiceHandoff | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
+  // Money already received on the invoice being edited (or just saved), so a
+  // changed total updates its paid/partial status.
+  const [paidSoFar, setPaidSoFar] = useState(0);
 
   const [invoiceData, setInvoiceData] = useState({
     invoiceNumber: '',
@@ -82,6 +86,7 @@ export default function InvoiceEditor() {
         if (snap.exists()) {
           const inv: any = snap.data();
           setEditId(editParam);
+          setPaidSoFar(Number(inv.amountPaid) || 0);
           setInvoiceData({
             invoiceNumber: inv.invoiceNumber || '',
             date: inv.date || todayISO(),
@@ -110,9 +115,10 @@ export default function InvoiceEditor() {
       const handoff = new URLSearchParams(window.location.search).get('from_receipt') === '1'
         ? readReceiptHandoff(currentUser.uid) : null;
       if (handoff) {
-        // Only a GST-registered seller can charge GST, so without a GSTIN start at 0%.
-        const gstRate = handoff.gstin || savedProfile?.gstin ? '18' : '0';
-        setInvoiceData(prev => ({ ...prev, clientName: handoff.payer, gstRate }));
+        // Only a GST-registered seller can charge GST, so without a valid GSTIN
+        // (on the receipt or in the profile) start at 0%. Same rule as the one-tap invoice.
+        const gstRate = validGstin(handoff.gstin) || validGstin(String(savedProfile?.gstin || '')) ? '18' : '0';
+        setInvoiceData(prev => ({ ...prev, clientName: handoff.payer, gstRate, date: handoff.date || prev.date }));
         setItems([{ description: handoff.description, amount: beforeGst(handoff.amount, gstRate) }]);
         setReceipt(handoff);
         if (!savedProfile && handoff.businessName) {
@@ -158,11 +164,8 @@ export default function InvoiceEditor() {
         });
       }
 
-      const q = query(collection(db, 'invoices'), where('userId', '==', currentUser.uid));
-      const countSnap = await getCountFromServer(q);
-      const count = countSnap.data().count + 1;
-      setIsFirstInvoice(count === 1);
-      const invoiceNumber = `INV-${String(count).padStart(3, '0')}`;
+      const { invoiceNumber, count } = await nextInvoiceNumber(currentUser.uid);
+      setIsFirstInvoice(count === 0);
       setInvoiceData(prev => ({ ...prev, invoiceNumber }));
     });
   }, []);
@@ -300,7 +303,33 @@ export default function InvoiceEditor() {
 
       const existingId = editId || savedId;
       if (existingId) {
+        // Keep paid/partial right when the total changes. Unpaid invoices keep
+        // whatever status they had (e.g. "sent").
+        if (paidSoFar > 0) payload.status = paymentStatus(total, paidSoFar);
         await updateDoc(doc(db, 'invoices', existingId), payload);
+      } else if (receipt && receipt.amount > 0) {
+        // The receipt is proof the money came in, so record it as a payment,
+        // as the one-tap invoice does. Otherwise it would show in Who Owes Me.
+        // If the total was left as worked back from the receipt, a paisa of
+        // rounding is not a balance due.
+        const received = Math.abs(total - receipt.amount) <= 0.05 ? total : Math.min(round2(receipt.amount), total);
+        const ref = await addDoc(collection(db, 'invoices'), {
+          ...payload,
+          payments: [{
+            amount: received,
+            date: receipt.date || invoiceData.date,
+            mode: receipt.mode || 'UPI',
+            note: [receipt.receiptNumber && `Receipt ${receipt.receiptNumber}`, receipt.reference && `Ref ${receipt.reference}`].filter(Boolean).join(' · '),
+            recordedAt: new Date().toISOString(),
+          }],
+          amountPaid: received,
+          status: paymentStatus(total, received),
+          lastPaymentDate: receipt.date || invoiceData.date,
+          fromReceipt: receipt.receiptNumber || true,
+          createdAt: serverTimestamp(),
+        });
+        setSavedId(ref.id);
+        setPaidSoFar(received);
       } else {
         const ref = await addDoc(collection(db, 'invoices'), {
           ...payload,
@@ -552,8 +581,8 @@ export default function InvoiceEditor() {
 
           {receipt && !invoiceSaved && (
             <div className="receipt-note">
-              Filled in from your receipt{receipt.amount > 0 ? ` for Rs. ${receipt.amount.toLocaleString('en-IN')}` : ''}. Add what you sold, check the details, then generate the PDF.
-              {invoiceData.gstRate === '0' && !receipt.gstin && !profile?.gstin
+              Filled in from your receipt{receipt.amount > 0 ? ` for Rs. ${receipt.amount.toLocaleString('en-IN')}` : ''}. Add what you sold, check the details, then generate the PDF.{receipt.amount > 0 ? ' It will be saved as paid.' : ''}
+              {invoiceData.gstRate === '0' && !validGstin(receipt.gstin) && !validGstin(String(profile?.gstin || ''))
                 ? ' GST is set to 0% because we have no GSTIN for your business. If you are registered, add it in your profile and pick your rate.'
                 : receipt.amount > 0 && invoiceData.gstRate !== '0' ? ` The line amount is before ${invoiceData.gstRate}% GST, worked back from what you received.` : ''}
               {needsProfile && ` ${profile?.businessName} will be saved as your business name.`}
