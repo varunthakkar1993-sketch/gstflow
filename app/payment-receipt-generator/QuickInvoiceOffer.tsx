@@ -35,9 +35,24 @@ export default function QuickInvoiceOffer(props: {
   // left it off the receipt still gets GST on the invoice (same rule as the editor).
   const [profileGstin, setProfileGstin] = useState("");
   const [gstChecked, setGstChecked] = useState(!!props.sellerGstin);
+  const [limitHit, setLimitHit] = useState(false);
   const sellerGstin = props.sellerGstin || profileGstin;
   // Only a GST-registered seller can charge GST.
   const [gstRate, setGstRate] = useState(props.sellerGstin ? "18" : "0");
+
+  // Over the free limit already: say so now rather than after the tap.
+  useEffect(() => {
+    let live = true;
+    import("../../lib/invoice-limit")
+      .then((m) => m.getInvoiceQuota(user.uid))
+      .then((q) => {
+        if (!live || !q.atLimit) return;
+        setLimitHit(true);
+        posthog.capture("invoice_limit_hit", { source, path: "one_tap_offer" });
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [user.uid, source]);
 
   useEffect(() => {
     if (props.sellerGstin) return;
@@ -100,11 +115,35 @@ export default function QuickInvoiceOffer(props: {
         source,
       });
     } catch (err) {
+      const { isInvoiceLimitError } = await import("../../lib/invoice-limit");
+      if (isInvoiceLimitError(err)) {
+        setLimitHit(true);
+        posthog.capture("invoice_limit_hit", { source, path: "one_tap" });
+        return;
+      }
       posthog.captureException(err);
       setError("Couldn't make the invoice. Try again, or open it in the editor.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (limitHit) {
+    return (
+      <div className="mt-4 rounded-xl border border-[#fed7aa] bg-[#fff7ed] p-4">
+        <p className="text-sm font-bold text-[#7c2d12]">You&apos;ve used your 5 free invoices this month</p>
+        <p className="mt-1 text-[13px] text-slate-600">
+          Your receipt is downloaded. Upgrade to Pro for unlimited invoices, or make this invoice next month.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <a href="/pricing" onClick={() => posthog.capture("upgrade_cta_clicked", { source, cta: "invoice_limit_one_tap" })}
+            className="inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
+            Upgrade to Pro →
+          </a>
+          <a href="/receipt-editor" className="text-sm font-semibold text-[#2563eb] hover:underline">Make another receipt</a>
+        </div>
+      </div>
+    );
   }
 
   if (done) {
