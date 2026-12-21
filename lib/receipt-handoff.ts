@@ -20,6 +20,12 @@ export type ReceiptHandoff = {
   businessName: string;
   gstin: string; // '' when the receipt had no valid GSTIN
   source: string;
+  // The payment itself, so the invoice gets the receipt's date and starts paid.
+  // Optional: handoffs saved before these existed lack them.
+  date?: string;
+  mode?: string;
+  reference?: string;
+  receiptNumber?: string;
   savedAt: number;
 };
 

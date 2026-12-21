@@ -2,13 +2,14 @@
 // invoice to their account, already marked paid, and downloads the PDF,
 // without a trip through the blank invoice editor.
 
-import { collection, addDoc, doc, getDoc, setDoc, query, where, getCountFromServer, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
 import { isProUser } from './branding';
 import { buildInvoicePdf } from './invoice-pdf';
 import { round2 } from './payments';
-import { beforeGst } from './receipt-handoff';
+import { beforeGst, validGstin } from './receipt-handoff';
+import { nextInvoiceNumber } from './invoice-number';
 
 export type QuickInvoiceInput = {
   payer: string;
@@ -31,30 +32,28 @@ const EMPTY_PROFILE = {
   logoBase64: '',
 };
 
-export function nextInvoiceNumber(count: number) {
-  return `INV-${String(count + 1).padStart(3, '0')}`;
-}
-
-export async function countInvoices(uid: string) {
-  const snap = await getCountFromServer(query(collection(db, 'invoices'), where('userId', '==', uid)));
-  return snap.data().count;
+// The GSTIN saved in the user's business profile, if it is a valid one.
+export async function profileGstin(uid: string): Promise<string> {
+  const snap = await getDoc(doc(db, 'profiles', uid));
+  return snap.exists() ? validGstin(String(snap.data().gstin || '')) : '';
 }
 
 export async function createInvoiceFromReceipt(user: User, r: QuickInvoiceInput) {
   const profileSnap = await getDoc(doc(db, 'profiles', user.uid));
   const savedProfile = profileSnap.exists() ? profileSnap.data() : null;
   const profile = savedProfile || { ...EMPTY_PROFILE, businessName: r.businessName, gstin: r.gstin };
-  const [isPro, count] = await Promise.all([isProUser(db, user.uid), countInvoices(user.uid)]);
+  const [isPro, { invoiceNumber, count }] = await Promise.all([isProUser(db, user.uid), nextInvoiceNumber(user.uid)]);
 
-  const invoiceNumber = nextInvoiceNumber(count);
   const item = {
     description: r.description || `Against payment receipt ${r.receiptNumber}`.trim(),
     amount: beforeGst(r.amount, r.gstRate),
   };
   const subtotal = parseFloat(item.amount) || 0;
   const rate = parseFloat(r.gstRate) / 100 || 0;
-  const taxAmount = round2(subtotal * rate);
-  const total = round2(subtotal + taxAmount);
+  // The invoice total must equal what was received, to the paisa, or the
+  // payment would leave a tiny balance. So the tax is the difference.
+  const total = round2(r.amount);
+  const taxAmount = rate > 0 ? round2(total - subtotal) : 0;
   const isIntra = true;
 
   const pdf = await buildInvoicePdf(

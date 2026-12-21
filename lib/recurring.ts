@@ -42,7 +42,8 @@ export function nextDueDate(isoDate: string, frequency: string): string {
 
 export function isDue(nextDue?: string, today = new Date()): boolean {
   if (!nextDue) return false;
-  const t = today.toISOString().split('T')[0];
+  // Local date, not UTC: in India the UTC date is still yesterday until 5:30 AM.
+  const t = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   return nextDue <= t;
 }
 

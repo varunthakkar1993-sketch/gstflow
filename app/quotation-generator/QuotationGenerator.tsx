@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
 import { GST_RATES } from "../../lib/gst";
+import { todayISO } from "../../lib/payments";
 
 /**
  * Free Quotation / Estimate Generator (client-side only, no DB).
@@ -42,8 +43,8 @@ export default function QuotationGenerator() {
       const valid = new Date(today.getTime() + 15 * 864e5);
       setMeta((m) => ({
         ...m,
-        date: today.toISOString().slice(0, 10),
-        valid: valid.toISOString().slice(0, 10),
+        date: todayISO(today),
+        valid: todayISO(valid),
       }));
     }
   }, [meta.date]);

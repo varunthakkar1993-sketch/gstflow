@@ -254,9 +254,13 @@ export default function InvoiceDetail() {
   };
 
   const cancelInvoice = async () => {
+    // A credit note against a cancelled invoice would cut the GST a second time
+    // in GSTR-1, since the cancelled invoice is already left out.
     const blocker = (Number(invoice.amountPaid) || 0) > 0
       ? 'This invoice has payments recorded. Remove them first, or issue a credit note instead of cancelling.'
-      : null;
+      : creditNoteCount > 0
+        ? 'A credit note is already issued against this invoice, so it can\u2019t be cancelled as well. Credit the rest of it instead.'
+        : null;
     if (blocker) { alert(blocker); return; }
     setSaving(true);
     try {
@@ -748,6 +752,8 @@ export default function InvoiceDetail() {
                 <h4>Cancel {invoice.invoiceNumber}?</h4>
                 {hasPayments ? (
                   <p>This invoice has payments recorded, so it can&apos;t be cancelled. Remove the payments first, or issue a credit note for the amount you want to reverse.</p>
+                ) : creditNoteCount > 0 ? (
+                  <p>A credit note is already issued against this invoice, so it can&apos;t be cancelled as well (GST would be reduced twice). Issue a credit note for the rest instead.</p>
                 ) : (
                   <>
                     <p>Use this if the invoice was sent to the client or already reported. The number stays used, the invoice is marked cancelled, and it is left out of sales, GST and receivables. You can undo it later.</p>

@@ -6,6 +6,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { BRAND_LINE } from "../../lib/branding";
 import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../../lib/receipt-handoff";
+import { todayISO } from "../../lib/payments";
 import QuickInvoiceOffer from "./QuickInvoiceOffer";
 
 /**
@@ -110,7 +111,7 @@ export default function PaymentReceiptGenerator({
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     if (!meta.date) {
-      setMeta((m) => ({ ...m, date: new Date().toISOString().slice(0, 10) }));
+      setMeta((m) => ({ ...m, date: todayISO() }));
     }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [meta.date]);
@@ -269,6 +270,10 @@ export default function PaymentReceiptGenerator({
         businessName,
         gstin: sellerGstin,
         source,
+        date: meta.date,
+        mode,
+        reference: reference.trim(),
+        receiptNumber: meta.number.trim(),
       });
     }
     if (!downloaded) {
@@ -487,6 +492,8 @@ export default function PaymentReceiptGenerator({
 
         {downloaded && user && invoiceAmount > 0 && meta.date ? (
           <QuickInvoiceOffer
+            // A new receipt gets a fresh offer, not the "done" state of the last one.
+            key={`${meta.number}|${invoicePayer}|${invoiceAmount}|${meta.date}`}
             user={user}
             payer={invoicePayer}
             amount={invoiceAmount}

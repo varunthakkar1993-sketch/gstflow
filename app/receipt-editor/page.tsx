@@ -7,6 +7,7 @@ import { isProUser, drawBrandFooter } from '../../lib/branding';
 import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
+import { todayISO } from '../../lib/payments';
 
 export default function ReceiptEditor() {
   const [user, setUser] = useState<any>(null);
@@ -20,7 +21,7 @@ export default function ReceiptEditor() {
 
   const [receiptData, setReceiptData] = useState({
     receiptNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: todayISO(),
     clientName: '',
     clientEmail: '',
     clientAddress: '',
@@ -43,7 +44,7 @@ export default function ReceiptEditor() {
       const receiptNumber = `RCP-${String(count).padStart(3, '0')}`;
       setReceiptData({
         receiptNumber,
-        date: new Date().toISOString().split('T')[0],
+        date: todayISO(),
         clientName: '',
         clientEmail: '',
         clientAddress: '',
