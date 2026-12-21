@@ -9,6 +9,7 @@ import { paymentStatus, balanceDue, isDue, FREQUENCY_LABELS } from '../../lib/re
 import posthog from 'posthog-js';
 import FirstInvoiceChecklist from '../components/FirstInvoiceChecklist';
 import { getInvoiceQuota, FREE_INVOICE_LIMIT } from '../../lib/invoice-limit';
+import { isSubscriptionActive, subscriptionEnd } from '../../lib/subscription';
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null);
@@ -23,6 +24,9 @@ export default function Dashboard() {
   const [showLimitModal, setShowLimitModal] = useState(false);
   // New invoices counted against the free plan this month (the same counter the app enforces).
   const [usedThisMonth, setUsedThisMonth] = useState(0);
+  // Pro end date: shown when it is close, or when Pro has just ended.
+  const [proEnd, setProEnd] = useState<Date | null>(null);
+  const [proLapsed, setProLapsed] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -53,7 +57,11 @@ export default function Dashboard() {
         } catch (e) {}
         try {
           const subDoc = await getDoc(doc(db, 'subscriptions', currentUser.uid));
-          if (subDoc.exists() && subDoc.data()?.status === 'active') setIsPro(true);
+          const sub = subDoc.exists() ? subDoc.data() : null;
+          if (isSubscriptionActive(sub)) setIsPro(true);
+          else if (sub?.status === 'active') setProLapsed(true);
+          const end = subscriptionEnd(sub);
+          if (end) setProEnd(end);
         } catch (e) {}
         try {
           setUsedThisMonth((await getInvoiceQuota(currentUser.uid)).used);
@@ -355,6 +363,35 @@ export default function Dashboard() {
           </div>
 
           {noInvoicesYet && user && <FirstInvoiceChecklist uid={user.uid} />}
+
+          {(() => {
+            // Renewal reminder in the last 7 days of a paid period, and a notice once it has ended.
+            const daysLeft = proEnd ? Math.ceil((proEnd.getTime() - Date.now()) / 86_400_000) : null;
+            const endLabel = proEnd ? proEnd.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+            if (isPro && daysLeft !== null && daysLeft <= 7) {
+              return (
+                <div className="upgrade-banner">
+                  <div>
+                    <div className="upgrade-banner-text">Your Pro plan ends on {endLabel}</div>
+                    <div className="upgrade-banner-sub">Renew now and the new period starts after the current one, so you lose no days.</div>
+                  </div>
+                  <a href="/pricing" className="upgrade-banner-btn" onClick={() => posthog.capture('upgrade_cta_clicked', { cta: 'pro_renew_reminder', days_left: daysLeft })}>Renew Pro →</a>
+                </div>
+              );
+            }
+            if (proLapsed) {
+              return (
+                <div className="upgrade-banner">
+                  <div>
+                    <div className="upgrade-banner-text">Your Pro plan ended on {endLabel}</div>
+                    <div className="upgrade-banner-sub">You are on the free plan now: 5 invoices a month. Renew to get unlimited invoices back.</div>
+                  </div>
+                  <a href="/pricing" className="upgrade-banner-btn" onClick={() => posthog.capture('upgrade_cta_clicked', { cta: 'pro_lapsed' })}>Renew Pro →</a>
+                </div>
+              );
+            }
+            return null;
+          })()}
 
           {!isPro && !noInvoicesYet && (
             <div className="upgrade-banner">

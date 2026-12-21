@@ -2,9 +2,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ---- Free plan: 5 invoices a month (see lib/invoice-limit.ts) ----
+    // Pro = an active plan that hasn't run out. Lifetime never runs out.
+    // Plans bought before expiry dates existed have no expiresAt field.
     function isPro() {
       let sub = /databases/$(database)/documents/subscriptions/$(request.auth.uid);
-      return exists(sub) && get(sub).data.status == 'active';
+      return exists(sub) && get(sub).data.status == 'active'
+        && (get(sub).data.get('billing', '') == 'lifetime'
+            || !('expiresAt' in get(sub).data)
+            || (get(sub).data.expiresAt is timestamp && get(sub).data.expiresAt > request.time));
     }
     // UTC calendar month, e.g. "2026-12". The app writes the same key.
     function usageMonth() {

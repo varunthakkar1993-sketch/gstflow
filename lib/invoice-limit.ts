@@ -11,6 +11,7 @@
 
 import { doc, collection, getDoc, runTransaction, type DocumentData } from 'firebase/firestore';
 import { db } from './firebase';
+import { isSubscriptionActive } from './subscription';
 
 export const FREE_INVOICE_LIMIT = 5;
 
@@ -30,7 +31,7 @@ function usedThisMonth(data: DocumentData | undefined): number {
 }
 
 function isActive(data: DocumentData | undefined): boolean {
-  return !!data && data.status === 'active';
+  return isSubscriptionActive(data);
 }
 
 export type InvoiceQuota = { isPro: boolean; used: number; limit: number; remaining: number; atLimit: boolean };

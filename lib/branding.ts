@@ -7,6 +7,7 @@
 // and a heavy watermark would undercut how professional they look.
 
 import { doc as fsDoc, getDoc, Firestore } from 'firebase/firestore';
+import { isSubscriptionActive } from './subscription';
 
 export const BRAND_LINE = 'Made with Paavti · paavti.com';
 
@@ -15,7 +16,7 @@ export async function isProUser(db: Firestore, uid?: string): Promise<boolean> {
   if (!uid) return false;
   try {
     const snap = await getDoc(fsDoc(db, 'subscriptions', uid));
-    return snap.exists() && snap.data()?.status === 'active';
+    return snap.exists() && isSubscriptionActive(snap.data());
   } catch {
     // If the lookup fails, fall back to showing the credit rather than
     // silently stripping branding for someone who has not paid.
