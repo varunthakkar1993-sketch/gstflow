@@ -4,13 +4,12 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, setDoc, query, where, getCountFromServer } from 'firebase/firestore';
-import jsPDF from 'jspdf';
-import QRCode from 'qrcode';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, validateHSN, normalizeGSTIN } from '../../lib/validators';
 import { nextDueDate, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
-import { PAYMENT_TERMS, addDays, formatDate, round2 } from '../../lib/payments';
-import { isProUser, drawBrandFooter } from '../../lib/branding';
+import { PAYMENT_TERMS, addDays, formatDate, round2, todayISO } from '../../lib/payments';
+import { isProUser } from '../../lib/branding';
+import { buildInvoicePdf } from '../../lib/invoice-pdf';
 import { readReceiptHandoff, clearReceiptHandoff, beforeGst, type ReceiptHandoff } from '../../lib/receipt-handoff';
 import { readInvoiceHandoff, clearInvoiceHandoff, type InvoiceHandoff } from '../../lib/invoice-handoff';
 import { GST_RATES } from '../../lib/gst';
@@ -44,7 +43,9 @@ export default function InvoiceEditor() {
 
   const [invoiceData, setInvoiceData] = useState({
     invoiceNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    // Set after mount: this page is prerendered, so a date taken here would be the
+    // build day on the server and today in the browser (React error #418).
+    date: '',
     clientName: '',
     clientEmail: '',
     clientAddress: '',
@@ -58,6 +59,11 @@ export default function InvoiceEditor() {
     clientPhone: '',
   });
   const [items, setItems] = useState<{ description: string; amount: string }[]>([{ description: '', amount: '' }]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setInvoiceData(prev => (prev.date ? prev : { ...prev, date: todayISO() }));
+  }, []);
 
   useEffect(() => {
     onAuthStateChanged(auth, async (currentUser) => {
@@ -78,7 +84,7 @@ export default function InvoiceEditor() {
           setEditId(editParam);
           setInvoiceData({
             invoiceNumber: inv.invoiceNumber || '',
-            date: inv.date || new Date().toISOString().split('T')[0],
+            date: inv.date || todayISO(),
             clientName: inv.clientName || '',
             clientEmail: inv.clientEmail || '',
             clientAddress: inv.clientAddress || '',
@@ -243,163 +249,13 @@ export default function InvoiceEditor() {
   const isIntra = invoiceData.isIntraState === 'true';
   const total = round2(subtotal + taxAmount);
 
-  const buildPDF = async () => {
-    const doc2 = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const pageWidth = doc2.internal.pageSize.getWidth();
-    const pageHeight = doc2.internal.pageSize.getHeight();
-
-    // Dark header band
-    doc2.setFillColor(15, 31, 92);
-    doc2.rect(0, 0, pageWidth, 42, 'F');
-
-    // Logo in header
-    if (profile?.logoBase64) {
-      try {
-        const ext = profile.logoBase64.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-        doc2.addImage(profile.logoBase64, ext, 12, 8, 0, 26);
-      } catch (e) {}
-    }
-
-    // INVOICE label in header top-right
-    doc2.setFontSize(22); doc2.setFont('helvetica', 'bold');
-    doc2.setTextColor(255, 255, 255);
-    doc2.text('INVOICE', pageWidth - 14, 24, { align: 'right' });
-    doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
-    doc2.setTextColor(180, 195, 230);
-    doc2.text(`${invoiceData.invoiceNumber}  ·  ${invoiceData.date}`, pageWidth - 14, 32, { align: 'right' });
-
-    // Business info below header
-    let y = 54;
-    doc2.setFontSize(13); doc2.setFont('helvetica', 'bold');
-    doc2.setTextColor(15, 31, 92);
-    doc2.text(profile?.businessName || 'Your Business', 14, y); y += 6;
-    doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
-    doc2.setTextColor(100, 110, 130);
-    const sellerAddress = [profile?.address, profile?.city, [profile?.state, profile?.pincode].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
-    if (profile?.address) { doc2.text(sellerAddress, 14, y); y += 5; }
-    if (profile?.gstin) { doc2.text(`GSTIN: ${profile.gstin}`, 14, y); y += 5; }
-    if (profile?.phone) { doc2.text(`Phone: ${profile.phone}`, 14, y); y += 5; }
-
-    // Blue accent line
-    y += 3;
-    doc2.setDrawColor(37, 99, 235);
-    doc2.setLineWidth(0.5);
-    doc2.line(14, y, pageWidth - 14, y);
-    y += 8;
-
-    // Bill To / Invoice Details two columns
-    doc2.setFontSize(7.5); doc2.setFont('helvetica', 'bold');
-    doc2.setTextColor(100, 110, 130);
-    doc2.text('BILL TO', 14, y);
-    doc2.text('INVOICE DETAILS', pageWidth / 2, y);
-    y += 5;
-
-    doc2.setFont('helvetica', 'bold'); doc2.setFontSize(9.5);
-    doc2.setTextColor(15, 31, 92);
-    doc2.text(invoiceData.clientName || 'Client', 14, y);
-    doc2.setFont('helvetica', 'normal'); doc2.setFontSize(8.5);
-    doc2.setTextColor(60, 70, 90);
-    doc2.text(`Invoice #: ${invoiceData.invoiceNumber}`, pageWidth / 2, y); y += 5;
-    doc2.setTextColor(100, 110, 130); doc2.setFontSize(8);
-    if (invoiceData.clientEmail) { doc2.text(invoiceData.clientEmail, 14, y); }
-    doc2.setTextColor(60, 70, 90);
-    doc2.text(`Date: ${invoiceData.date}`, pageWidth / 2, y); y += 5;
-    doc2.text(`Due: ${dueDate}`, pageWidth / 2, y);
-    doc2.setTextColor(100, 110, 130);
-    if (invoiceData.clientAddress) { doc2.text(invoiceData.clientAddress, 14, y); y += 5; }
-    if (invoiceData.clientGSTIN) { doc2.text(`GSTIN: ${invoiceData.clientGSTIN}`, 14, y); y += 5; }
-
-    // Items table header
-    y += 5;
-    doc2.setFillColor(240, 244, 255);
-    doc2.rect(14, y - 4, pageWidth - 28, 10, 'F');
-    doc2.setFontSize(8); doc2.setFont('helvetica', 'bold');
-    doc2.setTextColor(15, 31, 92);
-    doc2.text('DESCRIPTION', 18, y + 2);
-    doc2.text('AMOUNT (Rs.)', pageWidth - 18, y + 2, { align: 'right' });
-    y += 12;
-
-    // Item rows
-    doc2.setFont('helvetica', 'normal'); doc2.setFontSize(9);
-    doc2.setTextColor(30, 40, 60);
-    (filledItems.length ? filledItems : [{ description: '', amount: '0' }]).forEach(item => {
-      if (y > pageHeight - 60) { doc2.addPage(); y = 20; }
-      const lines = doc2.splitTextToSize(item.description || '-', pageWidth - 70);
-      doc2.text(lines, 18, y);
-      doc2.text((parseFloat(item.amount) || 0).toLocaleString('en-IN'), pageWidth - 18, y, { align: 'right' });
-      y += Math.max(8, lines.length * 5 + 3);
-    });
-
-    // Subtotal row when there is more than one line
-    if (filledItems.length > 1) {
-      doc2.setDrawColor(220, 225, 235); doc2.setLineWidth(0.3);
-      doc2.line(14, y - 2, pageWidth - 14, y - 2); y += 4;
-      doc2.setFont('helvetica', 'bold'); doc2.setFontSize(8.5);
-      doc2.setTextColor(15, 31, 92);
-      doc2.text('Subtotal', 18, y);
-      doc2.text(subtotal.toLocaleString('en-IN'), pageWidth - 18, y, { align: 'right' });
-      doc2.setFont('helvetica', 'normal');
-      y += 6;
-    }
-
-    // Tax rows
-    doc2.setDrawColor(220, 225, 235);
-    doc2.setLineWidth(0.3);
-    doc2.line(14, y, pageWidth - 14, y); y += 6;
-    doc2.setFontSize(8.5); doc2.setTextColor(100, 110, 130);
-    if (isIntra) {
-      doc2.text(`CGST (${parseFloat(invoiceData.gstRate) / 2}%)`, 18, y);
-      doc2.text(`Rs. ${(taxAmount / 2).toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
-      doc2.text(`SGST (${parseFloat(invoiceData.gstRate) / 2}%)`, 18, y);
-      doc2.text(`Rs. ${(taxAmount / 2).toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
-    } else {
-      doc2.text(`IGST (${invoiceData.gstRate}%)`, 18, y);
-      doc2.text(`Rs. ${taxAmount.toFixed(2)}`, pageWidth - 18, y, { align: 'right' }); y += 6;
-    }
-
-    // Total band
-    y += 2;
-    doc2.setFillColor(15, 31, 92);
-    doc2.rect(14, y, pageWidth - 28, 12, 'F');
-    doc2.setFontSize(11); doc2.setFont('helvetica', 'bold');
-    doc2.setTextColor(255, 255, 255);
-    doc2.text('TOTAL', 18, y + 8);
-    doc2.text(`Rs. ${total.toLocaleString('en-IN')}`, pageWidth - 18, y + 8, { align: 'right' });
-    y += 20;
-
-    // Bank details
-    if (profile?.bankName) {
-      doc2.setFontSize(7.5); doc2.setFont('helvetica', 'bold');
-      doc2.setTextColor(100, 110, 130);
-      doc2.text('BANK DETAILS', 14, y); y += 5;
-      doc2.setFont('helvetica', 'normal'); doc2.setFontSize(8.5);
-      doc2.setTextColor(30, 40, 60);
-      doc2.text(`${profile.bankName}  ·  A/C: ${profile.accountNumber}  ·  IFSC: ${profile.ifscCode}  ·  ${profile.accountHolder}`, 14, y); y += 10;
-    }
-
-    // UPI QR
-    if (profile?.upiId) {
-      doc2.setFontSize(7.5); doc2.setFont('helvetica', 'bold');
-      doc2.setTextColor(100, 110, 130);
-      doc2.text('PAY VIA UPI', 14, y); y += 5;
-      const upiLink = `upi://pay?pa=${profile.upiId}&pn=${encodeURIComponent(profile.businessName || '')}&am=${total.toFixed(2)}&cu=INR`;
-      const qrDataUrl = await QRCode.toDataURL(upiLink, { width: 200, margin: 1 });
-      doc2.addImage(qrDataUrl, 'PNG', 14, y, 32, 32);
-      doc2.setFontSize(8.5); doc2.setFont('helvetica', 'normal');
-      doc2.setTextColor(30, 40, 60);
-      doc2.text(profile.upiId, 50, y + 16); y += 38;
-    }
-
-    // Footer band
-    doc2.setFillColor(240, 244, 255);
-    doc2.rect(0, pageHeight - 14, pageWidth, 14, 'F');
-    doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
-    doc2.setTextColor(100, 110, 130);
-    doc2.text('Thank you for your business!', 14, pageHeight - 6);
-    drawBrandFooter(doc2, !isPro);
-
-    return doc2;
-  };
+  const buildPDF = () => buildInvoicePdf(
+    { ...invoiceData, dueDate },
+    filledItems,
+    { subtotal, taxAmount, total, isIntra },
+    profile,
+    isPro,
+  );
 
   const generateAndSavePDF = async () => {
     const newErrors = {
