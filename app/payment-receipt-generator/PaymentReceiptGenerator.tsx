@@ -6,6 +6,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { BRAND_LINE } from "../../lib/branding";
 import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../../lib/receipt-handoff";
+import QuickInvoiceOffer from "./QuickInvoiceOffer";
 
 /**
  * Free Payment Receipt Generator (client-side only, no DB).
@@ -271,7 +272,7 @@ export default function PaymentReceiptGenerator({
       });
     }
     if (!downloaded) {
-      posthog.capture("invoice_prompt_shown", { source, has_payer: !!invoicePayer, has_gstin: !!sellerGstin });
+      posthog.capture("invoice_prompt_shown", { source, has_payer: !!invoicePayer, has_gstin: !!sellerGstin, one_tap: invoiceAmount > 0 });
     }
     setDownloaded(true);
   }
@@ -484,7 +485,21 @@ export default function PaymentReceiptGenerator({
           </div>
         ) : null}
 
-        {downloaded && user ? (
+        {downloaded && user && invoiceAmount > 0 && meta.date ? (
+          <QuickInvoiceOffer
+            user={user}
+            payer={invoicePayer}
+            amount={invoiceAmount}
+            date={meta.date}
+            description={notes.trim() === SAMPLE.notes ? "" : notes.trim()}
+            mode={mode}
+            reference={reference.trim()}
+            receiptNumber={meta.number.trim()}
+            businessName={from.name.trim() === SAMPLE.name ? "" : from.name.trim()}
+            sellerGstin={sellerGstin}
+            source={source}
+          />
+        ) : downloaded && user ? (
           <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4">
             <p className="text-sm font-bold text-[#0f1f5c]">
               {sellerGstin ? "Receipt done. Make your next bill a GST invoice" : "Receipt done. Make your next bill a proper invoice"}
