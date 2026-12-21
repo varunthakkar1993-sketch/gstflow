@@ -8,6 +8,7 @@ import { collection, query, where, getDocs, orderBy, doc, updateDoc, getDoc } fr
 import { paymentStatus, balanceDue, isDue, FREQUENCY_LABELS } from '../../lib/recurring';
 import posthog from 'posthog-js';
 import FirstInvoiceChecklist from '../components/FirstInvoiceChecklist';
+import { getInvoiceQuota, FREE_INVOICE_LIMIT } from '../../lib/invoice-limit';
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null);
@@ -20,6 +21,8 @@ export default function Dashboard() {
   const [noInvoicesYet, setNoInvoicesYet] = useState(false);
   const [isPro, setIsPro] = useState(false);
   const [showLimitModal, setShowLimitModal] = useState(false);
+  // New invoices counted against the free plan this month (the same counter the app enforces).
+  const [usedThisMonth, setUsedThisMonth] = useState(0);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -51,6 +54,9 @@ export default function Dashboard() {
         try {
           const subDoc = await getDoc(doc(db, 'subscriptions', currentUser.uid));
           if (subDoc.exists() && subDoc.data()?.status === 'active') setIsPro(true);
+        } catch (e) {}
+        try {
+          setUsedThisMonth((await getInvoiceQuota(currentUser.uid)).used);
         } catch (e) {}
       } else {
         window.location.href = '/login';
@@ -93,8 +99,8 @@ export default function Dashboard() {
   const thisMonthLive = activeInvoices(thisMonth);
   const thisMonthRevenue = thisMonthLive.reduce((sum, inv) => sum + (inv.total || 0), 0);
   const thisMonthGST = thisMonthLive.reduce((sum, inv) => sum + (inv.amount || 0) * (parseFloat(inv.gstRate) || 0) / 100, 0);
-  const thisMonthInvoiceCount = thisMonth.length;
-  const freeLimit = 5;
+  const thisMonthInvoiceCount = Math.min(usedThisMonth, FREE_INVOICE_LIMIT);
+  const freeLimit = FREE_INVOICE_LIMIT;
   const atLimit = !isPro && thisMonthInvoiceCount >= freeLimit;
 
   const handleNewInvoice = (e: any) => {

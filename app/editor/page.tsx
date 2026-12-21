@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
-import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, setDoc } from 'firebase/firestore';
+import { updateDoc, serverTimestamp, doc, getDoc, setDoc } from 'firebase/firestore';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, validateHSN, normalizeGSTIN } from '../../lib/validators';
 import { nextDueDate, paymentStatus, FREQUENCY_LABELS, Frequency } from '../../lib/recurring';
@@ -12,6 +12,7 @@ import { isProUser } from '../../lib/branding';
 import { buildInvoicePdf } from '../../lib/invoice-pdf';
 import { readReceiptHandoff, clearReceiptHandoff, beforeGst, validGstin, type ReceiptHandoff } from '../../lib/receipt-handoff';
 import { nextInvoiceNumber } from '../../lib/invoice-number';
+import { createInvoiceDoc, getInvoiceQuota, isInvoiceLimitError, FREE_INVOICE_LIMIT } from '../../lib/invoice-limit';
 import { readInvoiceHandoff, clearInvoiceHandoff, type InvoiceHandoff } from '../../lib/invoice-handoff';
 import { GST_RATES } from '../../lib/gst';
 
@@ -44,6 +45,9 @@ export default function InvoiceEditor() {
   // Money already received on the invoice being edited (or just saved), so a
   // changed total updates its paid/partial status.
   const [paidSoFar, setPaidSoFar] = useState(0);
+  // Free plan: 5 new invoices a month. Editing existing ones is always allowed.
+  const [atLimit, setAtLimit] = useState(false);
+  const [showLimit, setShowLimit] = useState(false);
 
   const [invoiceData, setInvoiceData] = useState({
     invoiceNumber: '',
@@ -167,6 +171,11 @@ export default function InvoiceEditor() {
       const { invoiceNumber, count } = await nextInvoiceNumber(currentUser.uid);
       setIsFirstInvoice(count === 0);
       setInvoiceData(prev => ({ ...prev, invoiceNumber }));
+      const quota = await getInvoiceQuota(currentUser.uid);
+      if (quota.atLimit) {
+        setAtLimit(true);
+        posthog.capture('invoice_limit_hit', { path: 'editor_open', from_receipt: !!handoff });
+      }
     });
   }, []);
 
@@ -269,11 +278,13 @@ export default function InvoiceEditor() {
     setErrors(newErrors);
     if (Object.values(newErrors).some(Boolean)) return;
     if (filledItems.length === 0) { alert('Add at least one line item.'); return; }
+    if (!editId && !savedId && atLimit) { setShowLimit(true); return; }
 
     setLoading(true);
     try {
       const doc2 = await buildPDF();
-      doc2.save(`Paavti-${invoiceData.invoiceNumber}.pdf`);
+      // The PDF is downloaded only once the invoice is saved, so the free
+      // limit can't be dodged by downloading and never saving.
       const base64 = doc2.output('datauristring').split(',')[1];
       setPdfBase64(base64);
 
@@ -313,7 +324,7 @@ export default function InvoiceEditor() {
         // If the total was left as worked back from the receipt, a paisa of
         // rounding is not a balance due.
         const received = Math.abs(total - receipt.amount) <= 0.05 ? total : Math.min(round2(receipt.amount), total);
-        const ref = await addDoc(collection(db, 'invoices'), {
+        const newId = await createInvoiceDoc(user.uid, {
           ...payload,
           payments: [{
             amount: received,
@@ -328,17 +339,18 @@ export default function InvoiceEditor() {
           fromReceipt: receipt.receiptNumber || true,
           createdAt: serverTimestamp(),
         });
-        setSavedId(ref.id);
+        setSavedId(newId);
         setPaidSoFar(received);
       } else {
-        const ref = await addDoc(collection(db, 'invoices'), {
+        const newId = await createInvoiceDoc(user.uid, {
           ...payload,
           amountPaid: 0,
           status: 'unpaid',
           createdAt: serverTimestamp(),
         });
-        setSavedId(ref.id);
+        setSavedId(newId);
       }
+      doc2.save(`Paavti-${invoiceData.invoiceNumber}.pdf`);
 
       if (needsProfile) {
         // Best effort: the invoice is already saved, so a failure here must not look like one.
@@ -368,6 +380,12 @@ export default function InvoiceEditor() {
       });
       setInvoiceSaved(true);
     } catch (error) {
+      if (!editId && !savedId && isInvoiceLimitError(error)) {
+        setAtLimit(true);
+        setShowLimit(true);
+        posthog.capture('invoice_limit_hit', { path: 'editor_save', from_receipt: !!receipt });
+        return;
+      }
       console.error(error);
       posthog.captureException(error);
       alert('Failed to generate invoice.');
@@ -572,6 +590,12 @@ export default function InvoiceEditor() {
             <h2>{editId ? `Edit ${invoiceData.invoiceNumber}` : 'New Invoice'}</h2>
             <p>{editId ? 'Update this invoice and download the corrected PDF.' : 'Fill in the details below to generate a GST-compliant invoice.'}</p>
           </div>
+
+          {atLimit && !editId && !savedId && (
+            <div className="profile-missing">
+              🔒 You&apos;ve used all {FREE_INVOICE_LIMIT} free invoices this month. <a href="/pricing" onClick={() => posthog.capture('upgrade_cta_clicked', { cta: 'invoice_limit_editor_banner' })}>Upgrade to Pro</a> for unlimited invoices, or come back next month.
+            </div>
+          )}
 
           {!profile && (
             <div className="profile-missing">
@@ -852,6 +876,27 @@ export default function InvoiceEditor() {
           </div>
         </main>
       </div>
+
+      {showLimit && (
+        <div onClick={() => setShowLimit(false)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+          <div role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}
+            style={{ background: '#fff', borderRadius: 14, padding: '26px 24px', maxWidth: 380, width: '100%', textAlign: 'center', boxShadow: '0 20px 50px rgba(15,23,42,0.25)' }}>
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#0f1f5c', marginBottom: 8 }}>Monthly limit reached</div>
+            <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.5, marginBottom: 18 }}>
+              You have used all {FREE_INVOICE_LIMIT} free invoices this month. Upgrade to Pro for unlimited invoices, quotes, expense tracking and more.
+            </div>
+            <a href="/pricing" onClick={() => posthog.capture('upgrade_cta_clicked', { cta: 'invoice_limit_editor_modal' })}
+              style={{ display: 'block', background: '#2563eb', color: '#fff', borderRadius: 9, padding: '11px 16px', fontWeight: 600, fontSize: 14, textDecoration: 'none', marginBottom: 8 }}>
+              Upgrade to Pro →
+            </a>
+            <button onClick={() => setShowLimit(false)}
+              style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 13.5, cursor: 'pointer', padding: 6 }}>
+              Maybe later
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

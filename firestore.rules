@@ -1,14 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ---- Free plan: 5 invoices a month (see lib/invoice-limit.ts) ----
+    function isPro() {
+      let sub = /databases/$(database)/documents/subscriptions/$(request.auth.uid);
+      return exists(sub) && get(sub).data.status == 'active';
+    }
+    // UTC calendar month, e.g. "2026-12". The app writes the same key.
+    function usageMonth() {
+      return string(request.time.year()) + '-' + string(request.time.month());
+    }
+    function usagePath() {
+      return /databases/$(database)/documents/usage/$(request.auth.uid);
+    }
+    function usedBefore() {
+      return exists(usagePath()) && get(usagePath()).data.month == usageMonth()
+        ? get(usagePath()).data.count : 0;
+    }
+    // The counter moved up by one, within the limit, for this very invoice.
+    function quotaTaken(invoiceId) {
+      let after = getAfter(usagePath()).data;
+      return after.month == usageMonth()
+        && after.count == usedBefore() + 1
+        && after.count <= 5
+        && after.lastInvoiceId == invoiceId;
+    }
+
     match /invoices/{invoiceId} {
       allow create: if request.auth != null
-                    && request.resource.data.userId == request.auth.uid;
+                    && request.resource.data.userId == request.auth.uid
+                    && (isPro() || quotaTaken(invoiceId));
       allow read, delete: if request.auth != null
                                    && resource.data.userId == request.auth.uid;
+      // The number can't change, so an old invoice can't be recycled as a new one.
       allow update: if request.auth != null
                     && resource.data.userId == request.auth.uid
-                    && request.resource.data.userId == request.auth.uid;
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.get('invoiceNumber', '') == resource.data.get('invoiceNumber', '');
+    }
+    // Invoice counter. Only ever goes up by one, together with a new invoice.
+    match /usage/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.keys().hasOnly(['month', 'count', 'lastInvoiceId'])
+                    && request.resource.data.month == usageMonth()
+                    && request.resource.data.count == usedBefore() + 1
+                    && !exists(/databases/$(database)/documents/invoices/$(request.resource.data.lastInvoiceId))
+                    && existsAfter(/databases/$(database)/documents/invoices/$(request.resource.data.lastInvoiceId))
+                    && getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.lastInvoiceId)).data.userId == request.auth.uid;
+      allow delete: if false;
     }
     match /profiles/{userId} {
       allow read, write: if request.auth != null

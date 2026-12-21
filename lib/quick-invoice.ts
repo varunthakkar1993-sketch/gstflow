@@ -2,7 +2,7 @@
 // invoice to their account, already marked paid, and downloads the PDF,
 // without a trip through the blank invoice editor.
 
-import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
 import { isProUser } from './branding';
@@ -10,6 +10,7 @@ import { buildInvoicePdf } from './invoice-pdf';
 import { round2 } from './payments';
 import { beforeGst, validGstin } from './receipt-handoff';
 import { nextInvoiceNumber } from './invoice-number';
+import { createInvoiceDoc } from './invoice-limit';
 
 export type QuickInvoiceInput = {
   payer: string;
@@ -67,7 +68,7 @@ export async function createInvoiceFromReceipt(user: User, r: QuickInvoiceInput)
     isPro,
   );
 
-  const ref = await addDoc(collection(db, 'invoices'), {
+  const id = await createInvoiceDoc(user.uid, {
     userId: user.uid,
     invoiceNumber,
     date: r.date,
@@ -111,5 +112,5 @@ export async function createInvoiceFromReceipt(user: User, r: QuickInvoiceInput)
   }
 
   pdf.save(`Paavti-${invoiceNumber}.pdf`);
-  return { id: ref.id, invoiceNumber, total, isFirst: count === 0 };
+  return { id, invoiceNumber, total, isFirst: count === 0 };
 }
