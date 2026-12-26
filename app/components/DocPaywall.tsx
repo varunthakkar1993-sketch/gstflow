@@ -25,6 +25,9 @@ const NOUN = { invoice: 'invoice', quotation: 'quotation', receipt: 'receipt' } 
 const NOUN_HI = { invoice: 'इनवॉइस', quotation: 'कोटेशन', receipt: 'रसीद' } as const;
 const READY_LABEL: Record<DocAction, string> = { download: 'Download PDF', share: 'Share now', email: 'Send email' };
 
+// Most checks finish sooner than this, so a paid download goes through without a flash.
+const SLOW_CHECK_MS = 400;
+
 type View = 'checking' | 'offer' | 'paying' | 'confirming' | 'ready' | 'error';
 
 export default function DocPaywall() {
@@ -33,6 +36,7 @@ export default function DocPaywall() {
   const [balance, setBalance] = useState<Balance | null>(null);
   const [error, setError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
+  const [slow, setSlow] = useState(false);
   const reqRef = useRef<PayRequest | null>(null);
   const primary = useRef<HTMLButtonElement>(null);
 
@@ -50,6 +54,9 @@ export default function DocPaywall() {
   const start = useCallback(async (r: PayRequest) => {
     setError('');
     setView('checking');
+    setSlow(false);
+    const began = performance.now();
+    const timer = setTimeout(() => { if (reqRef.current === r) setSlow(true); }, SLOW_CHECK_MS);
     try {
       const [b, user] = await Promise.all([checkDoc(r.doc), currentUser()]);
       if (reqRef.current !== r) return;
@@ -64,11 +71,14 @@ export default function DocPaywall() {
         return;
       }
       setView('offer');
-      posthog.capture('paywall_shown', { ...props(r), signed_in: !!user });
+      posthog.capture('paywall_shown', { ...props(r), signed_in: !!user, wait_ms: Math.round(performance.now() - began) });
+      void loadRazorpay(); // so the payment window opens quickly after the tap
     } catch (err) {
       if (reqRef.current !== r) return;
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setView('error');
+    } finally {
+      clearTimeout(timer);
     }
   }, [finish]);
 
@@ -89,7 +99,7 @@ export default function DocPaywall() {
     finish(view === 'ready' && !r?.doc);
   }, [finish, view]);
 
-  const open = !!req && !(view === 'checking' && !!req.doc);
+  const open = !!req && !(view === 'checking' && !!req.doc && !slow);
   const canClose = view !== 'paying' && view !== 'confirming';
   useEffect(() => {
     if (!open) return;
@@ -191,8 +201,8 @@ export default function DocPaywall() {
         ) : null}
 
         <h2 id="doc-pay-title" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.3, margin: 0, paddingRight: 36 }}>
-          {view === 'ready'
-            ? doc ? `Your ${NOUN[doc.type]} is ready` : 'Downloads added'
+          {view === 'ready' || view === 'checking'
+            ? doc ? `Your ${NOUN[doc.type]} is ready` : view === 'ready' ? 'Downloads added' : 'Buy downloads'
             : view === 'error' ? 'Something is not right yet'
               : doc ? `Your ${NOUN[doc.type]} is ready. Pay to ${action} it.` : 'Buy downloads'}
         </h2>

@@ -109,9 +109,9 @@ export type UnlockResult = {
 // Unlocks a document, using one download if it isn't paid for yet.
 // spend=false only checks. With no document it just reports the balance.
 export async function unlock(c: Caller, doc: DocMeta | null, spend: boolean): Promise<UnlockResult> {
-  await claimGuest(c);
   const ref = wallets().doc(c.walletId);
-  if (await isPro(c.uid)) {
+  const [pro] = await Promise.all([isPro(c.uid), claimGuest(c)]);
+  if (pro) {
     return { unlocked: !!doc, via: doc ? 'plan' : null, credits: (await ref.get()).data()?.credits || 0, pro: true };
   }
   return db().runTransaction(async (tx) => {

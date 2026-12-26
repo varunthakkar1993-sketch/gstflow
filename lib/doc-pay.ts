@@ -114,8 +114,11 @@ export async function checkOrders(doc: DocMeta | null, extraId?: string): Promis
   return res;
 }
 
-// The balance, and the document if it is already covered.
+// The balance, and the document if it is already covered. The guest key is made
+// when someone first opens a payment, so without an account or a key there is
+// nothing to look up, and the price can show at once.
 export async function checkDoc(doc: DocMeta | null): Promise<Balance> {
+  if (!guestKey(false) && !(await currentUser())) return { unlocked: false, via: null, credits: 0, pro: false };
   if (openOrders().length) return checkOrders(doc);
   return payApi<Balance>('/api/doc-unlock', { doc });
 }
