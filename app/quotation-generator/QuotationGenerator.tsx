@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
 import { GST_RATES } from "../../lib/gst";
-import { todayISO } from "../../lib/payments";
+import { formatDate, todayISO } from "../../lib/payments";
 import { openWhatsApp, readPayDraft, savePayDraft, unlockDoc, type DocAction } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
 
@@ -124,7 +124,7 @@ export default function QuotationGenerator() {
       doc.text(`#${meta.number}`, W - M, 52, { align: "right" });
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(meta.date, W - M, 68, { align: "right" });
+      doc.text(formatDate(meta.date), W - M, 68, { align: "right" });
 
       let y = 130;
       doc.setFont("helvetica", "bold");
@@ -136,7 +136,7 @@ export default function QuotationGenerator() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(11);
       doc.text(to.name || "Client", M, y + 16);
-      doc.text(meta.valid || "-", W - M, y + 16, { align: "right" });
+      doc.text(meta.valid ? formatDate(meta.valid) : "-", W - M, y + 16, { align: "right" });
       if (to.address) {
         doc.setFontSize(9);
         doc.setTextColor(90, 90, 100);
@@ -185,7 +185,7 @@ export default function QuotationGenerator() {
       line("GST", rs(tax));
       doc.setDrawColor(...navy);
       doc.line(lx, y - 6, rx, y - 6);
-      y += 4;
+      y += 11;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(13);
       doc.setTextColor(...blue);
@@ -232,7 +232,7 @@ export default function QuotationGenerator() {
       `For: ${to.name || "-"}`,
       ...items.map((it) => `• ${it.desc}: ${it.qty} x ${rs(it.rate)} + ${it.gst}% GST`),
       `*Total: ${rs(total)}*`,
-      meta.valid ? `Valid until ${meta.valid}` : "",
+      meta.valid ? `Valid until ${formatDate(meta.valid)}` : "",
       notes ? `\n${notes}` : "",
       `\nMade with Paavti: ${PAGE_URL}`,
     ].filter(Boolean);
@@ -320,7 +320,7 @@ export default function QuotationGenerator() {
             <div className="text-right">
               <div className="text-xs opacity-80">QUOTATION</div>
               <div className="font-bold">#{meta.number}</div>
-              <div className="text-xs opacity-80">{meta.date}</div>
+              <div className="text-xs opacity-80">{meta.date ? formatDate(meta.date) : ""}</div>
             </div>
           </div>
           <div className="px-5 py-4">
@@ -332,7 +332,7 @@ export default function QuotationGenerator() {
               </div>
               <div className="text-right text-[12.5px] text-slate-700">
                 <div className="text-[11px] uppercase text-slate-400">Valid until</div>
-                {meta.valid || "-"}
+                {meta.valid ? formatDate(meta.valid) : "-"}
               </div>
             </div>
             <div className="overflow-x-auto">

@@ -8,7 +8,7 @@ import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, query, whe
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, normalizeGSTIN } from '../../lib/validators';
-import { todayISO } from '../../lib/payments';
+import { formatDate, todayISO } from '../../lib/payments';
 import { openWhatsApp, unlockDoc, type DocAction } from '../../lib/doc-pay';
 
 type Item = { description: string; amount: string };
@@ -101,7 +101,7 @@ export default function QuoteEditor() {
     doc2.text('QUOTE', pageWidth - 14, 24, { align: 'right' });
     doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
     doc2.setTextColor(210, 190, 255);
-    doc2.text(`${quoteData.quoteNumber}  ·  Valid until ${quoteData.validUntil}`, pageWidth - 14, 32, { align: 'right' });
+    doc2.text(`${quoteData.quoteNumber}  ·  Valid until ${formatDate(quoteData.validUntil)}`, pageWidth - 14, 32, { align: 'right' });
 
     let y = 54;
     doc2.setFontSize(13); doc2.setFont('helvetica', 'bold');
@@ -126,7 +126,7 @@ export default function QuoteEditor() {
     doc2.setTextColor(100, 110, 130); doc2.setFontSize(8);
     if (quoteData.clientEmail) doc2.text(quoteData.clientEmail, 14, y);
     doc2.setTextColor(60, 70, 90);
-    doc2.text(`Valid Until: ${quoteData.validUntil}`, pageWidth / 2, y); y += 5;
+    doc2.text(`Valid Until: ${formatDate(quoteData.validUntil)}`, pageWidth / 2, y); y += 5;
     doc2.setTextColor(100, 110, 130);
     if (quoteData.clientAddress) { doc2.text(quoteData.clientAddress, 14, y); y += 5; }
     if (quoteData.clientGSTIN) { doc2.text(`GSTIN: ${quoteData.clientGSTIN}`, 14, y); y += 5; }
@@ -261,7 +261,7 @@ export default function QuoteEditor() {
 
   const sendWhatsApp = async () => {
     if (!(await unlock(savedId, 'share'))) return;
-    const msg = encodeURIComponent(`Hi ${quoteData.clientName}, please find your quote ${quoteData.quoteNumber} for Rs. ${total.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${quoteData.validUntil}.`);
+    const msg = encodeURIComponent(`Hi ${quoteData.clientName}, please find your quote ${quoteData.quoteNumber} for Rs. ${total.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${formatDate(quoteData.validUntil)}.`);
     posthog.capture('quote_whatsapped', { quote_number: quoteData.quoteNumber, total });
     openWhatsApp(`https://wa.me/?text=${msg}`);
   };
@@ -516,11 +516,11 @@ export default function QuoteEditor() {
                   </div>
                   <div className="summary-inv-row">
                     <span>Date</span>
-                    <span>{quoteData.date}</span>
+                    <span>{formatDate(quoteData.date)}</span>
                   </div>
                   <div className="summary-inv-row">
                     <span>Valid Until</span>
-                    <span>{quoteData.validUntil}</span>
+                    <span>{formatDate(quoteData.validUntil)}</span>
                   </div>
                   <div className="summary-inv-row">
                     <span>Client</span>
