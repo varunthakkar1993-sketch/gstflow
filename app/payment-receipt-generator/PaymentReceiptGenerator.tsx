@@ -6,7 +6,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { BRAND_LINE } from "../../lib/branding";
 import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../../lib/receipt-handoff";
-import { todayISO } from "../../lib/payments";
+import { formatDate, todayISO } from "../../lib/payments";
 import { readPayDraft, savePayDraft, unlockDoc } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
 import QuickInvoiceOffer from "./QuickInvoiceOffer";
@@ -202,7 +202,7 @@ export default function PaymentReceiptGenerator({
     doc.text(`#${meta.number}`, W - M, 52, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text(meta.date, W - M, 68, { align: "right" });
+    doc.text(formatDate(meta.date), W - M, 68, { align: "right" });
 
     // Amount box
     let y = 132;
@@ -419,7 +419,7 @@ export default function PaymentReceiptGenerator({
             <div className="text-right">
               <div className="text-xs opacity-80">PAYMENT RECEIPT</div>
               <div className="font-bold">#{meta.number}</div>
-              <div className="text-xs opacity-80">{meta.date}</div>
+              <div className="text-xs opacity-80">{meta.date ? formatDate(meta.date) : ""}</div>
             </div>
           </div>
           <div className="px-5 py-4">

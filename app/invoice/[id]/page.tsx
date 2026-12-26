@@ -82,8 +82,8 @@ export default function InvoiceDetail() {
     doc2.text('INVOICE', pageWidth - 20, 22, { align: 'right' });
     doc2.setFontSize(9); doc2.setFont('helvetica', 'normal');
     doc2.text(`Invoice #: ${invoice.invoiceNumber}`, pageWidth - 20, 30, { align: 'right' });
-    doc2.text(`Date: ${invoice.date}`, pageWidth - 20, 36, { align: 'right' });
-    if (invoice.dueDate) doc2.text(`Due: ${invoice.dueDate}`, pageWidth - 20, 42, { align: 'right' });
+    doc2.text(`Date: ${formatDate(invoice.date)}`, pageWidth - 20, 36, { align: 'right' });
+    if (invoice.dueDate) doc2.text(`Due: ${formatDate(invoice.dueDate)}`, pageWidth - 20, 42, { align: 'right' });
     doc2.setLineWidth(0.8); doc2.line(20, 50, pageWidth - 20, 50);
     let y = 60;
     doc2.setFontSize(10); doc2.setFont('helvetica', 'bold');
@@ -209,7 +209,7 @@ export default function InvoiceDetail() {
 
   const handleWhatsApp = async () => {
     if (!(await unlock('share'))) return;
-    const msg = encodeURIComponent(`Hi ${invoice.clientName}, please find your invoice ${invoice.invoiceNumber} for Rs. ${(invoice.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${invoice.date}. Thank you for your business!`);
+    const msg = encodeURIComponent(`Hi ${invoice.clientName}, please find your invoice ${invoice.invoiceNumber} for Rs. ${(invoice.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${formatDate(invoice.date)}. Thank you for your business!`);
     openWhatsApp(`https://wa.me/${toWhatsAppNumber(clientPhone)}?text=${msg}`);
   };
 
@@ -586,7 +586,7 @@ export default function InvoiceDetail() {
             <div className="inv-card-header">
               <div>
                 <div className="inv-title">{invoice.invoiceNumber}</div>
-                <div className="inv-meta">{invoice.date} · {invoice.clientName || '—'}</div>
+                <div className="inv-meta">{formatDate(invoice.date)} · {invoice.clientName || '—'}</div>
                 {!cancelled && <div className="inv-meta" style={{ color: outstanding > 0 && lateDays > 0 ? '#dc2626' : '#9ca3af' }}>
                   Due {formatDate(effectiveDueDate(invoice))}
                   {outstanding > 0 && lateDays > 0 && ` · ${lateDays} day${lateDays !== 1 ? 's' : ''} overdue`}

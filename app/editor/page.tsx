@@ -419,7 +419,7 @@ export default function InvoiceEditor() {
 
   const sendWhatsApp = async () => {
     if (!(await unlock(editId || savedId, 'share'))) return;
-    const msg = encodeURIComponent(`Hi ${invoiceData.clientName}, please find your invoice ${invoiceData.invoiceNumber} for Rs. ${total.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${invoiceData.date}. Thank you for your business!`);
+    const msg = encodeURIComponent(`Hi ${invoiceData.clientName}, please find your invoice ${invoiceData.invoiceNumber} for Rs. ${total.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${formatDate(invoiceData.date)}. Thank you for your business!`);
     posthog.capture('invoice_whatsapped', { invoice_number: invoiceData.invoiceNumber, total });
     openWhatsApp(`https://wa.me/?text=${msg}`);
   };
@@ -785,7 +785,7 @@ export default function InvoiceEditor() {
                   </div>
                   <div className="summary-inv-row">
                     <span>Date</span>
-                    <span>{invoiceData.date}</span>
+                    <span>{formatDate(invoiceData.date)}</span>
                   </div>
                   <div className="summary-inv-row">
                     <span>Due</span>

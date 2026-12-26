@@ -3,6 +3,7 @@ import sgMail from '@sendgrid/mail';
 import { getPostHogClient } from '@/lib/posthog-server';
 import { verifyAuth, rateLimit } from '@/lib/verify-auth';
 import { getCaller, parseDoc, unlock } from '@/lib/doc-wallet';
+import { formatDate } from '@/lib/payments';
 
 sgMail.setApiKey(process.env.SENDGRID_API_KEY!);
 
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #111;">Payment reminder from ${businessName}</h2>
           <p>Dear ${clientName},</p>
-          <p>This is a gentle reminder that invoice <strong>${invoiceNumber}</strong> dated ${date} has <strong>Rs. ${total}</strong> still outstanding.</p>
+          <p>This is a gentle reminder that invoice <strong>${invoiceNumber}</strong> dated ${formatDate(date)} has <strong>Rs. ${total}</strong> still outstanding.</p>
           <p>A copy of the invoice is attached for your reference. If you have already made the payment, please ignore this message.</p>
           <br/>
           <p>Thank you!</p>
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #111;">${label} from ${businessName}</h2>
           <p>Dear ${clientName},</p>
-          <p>Please find your ${lowerLabel} <strong>${invoiceNumber}</strong> for <strong>Rs. ${total}</strong> dated ${date}.</p>
+          <p>Please find your ${lowerLabel} <strong>${invoiceNumber}</strong> for <strong>Rs. ${total}</strong> dated ${formatDate(date)}.</p>
           <p>The ${lowerLabel} PDF is attached to this email.</p>
           <br/>
           <p>Thank you for your business!</p>

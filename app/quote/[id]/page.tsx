@@ -8,6 +8,7 @@ import { isProUser, drawBrandFooter } from '../../../lib/branding';
 import { doc, getDoc } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import { openWhatsApp, unlockDoc, type DocAction } from '../../../lib/doc-pay';
+import { formatDate } from '../../../lib/payments';
 
 export default function QuoteDetail() {
   const params = useParams();
@@ -51,7 +52,7 @@ export default function QuoteDetail() {
     doc2.text('QUOTE', pageWidth - 14, 24, { align: 'right' });
     doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
     doc2.setTextColor(210, 190, 255);
-    doc2.text(`${quote.quoteNumber}  ·  Valid until ${quote.validUntil}`, pageWidth - 14, 32, { align: 'right' });
+    doc2.text(`${quote.quoteNumber}  ·  Valid until ${formatDate(quote.validUntil)}`, pageWidth - 14, 32, { align: 'right' });
     let y = 54;
     doc2.setFontSize(13); doc2.setFont('helvetica', 'bold');
     doc2.setTextColor(109, 40, 217);
@@ -71,7 +72,7 @@ export default function QuoteDetail() {
     doc2.text(`Quote #: ${quote.quoteNumber}`, pageWidth / 2, y); y += 5;
     doc2.setTextColor(100, 110, 130); doc2.setFontSize(8);
     if (quote.clientEmail) { doc2.text(quote.clientEmail, 14, y); }
-    doc2.text(`Valid Until: ${quote.validUntil}`, pageWidth / 2, y); y += 5;
+    doc2.text(`Valid Until: ${formatDate(quote.validUntil)}`, pageWidth / 2, y); y += 5;
     if (quote.clientAddress) { doc2.text(quote.clientAddress, 14, y); y += 5; }
     y += 5;
     doc2.setFillColor(245, 240, 255);
@@ -122,7 +123,7 @@ export default function QuoteDetail() {
 
   const handleWhatsApp = async () => {
     if (!(await unlock('share'))) return;
-    const msg = encodeURIComponent(`Hi ${quote.clientName}, please find your quote ${quote.quoteNumber} for Rs. ${(quote.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${quote.validUntil}.`);
+    const msg = encodeURIComponent(`Hi ${quote.clientName}, please find your quote ${quote.quoteNumber} for Rs. ${(quote.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${formatDate(quote.validUntil)}.`);
     openWhatsApp(`https://wa.me/?text=${msg}`);
   };
 
@@ -297,7 +298,7 @@ export default function QuoteDetail() {
             <div className="card-header">
               <div>
                 <div className="card-title">{quote.quoteNumber}</div>
-                <div className="card-meta">{quote.date} · Valid until {quote.validUntil} · {quote.clientName}</div>
+                <div className="card-meta">{formatDate(quote.date)} · Valid until {formatDate(quote.validUntil)} · {quote.clientName}</div>
               </div>
               <span className="status-badge" style={
                 quote.status === 'accepted' ? { background: '#dcfce7', color: '#16a34a' } :

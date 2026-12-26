@@ -4,6 +4,7 @@
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 import { drawBrandFooter } from './branding';
+import { formatDate } from './payments';
 
 export type InvoicePdfInput = {
   invoiceNumber: string;
@@ -49,7 +50,7 @@ export async function buildInvoicePdf(
   doc2.text('INVOICE', pageWidth - 14, 24, { align: 'right' });
   doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
   doc2.setTextColor(180, 195, 230);
-  doc2.text(`${inv.invoiceNumber}  ·  ${inv.date}`, pageWidth - 14, 32, { align: 'right' });
+  doc2.text(`${inv.invoiceNumber}  ·  ${formatDate(inv.date)}`, pageWidth - 14, 32, { align: 'right' });
 
   // Business info below header
   let y = 54;
@@ -86,8 +87,8 @@ export async function buildInvoicePdf(
   doc2.setTextColor(100, 110, 130); doc2.setFontSize(8);
   if (inv.clientEmail) { doc2.text(inv.clientEmail, 14, y); }
   doc2.setTextColor(60, 70, 90);
-  doc2.text(`Date: ${inv.date}`, pageWidth / 2, y); y += 5;
-  doc2.text(`Due: ${dueDate}`, pageWidth / 2, y);
+  doc2.text(`Date: ${formatDate(inv.date)}`, pageWidth / 2, y); y += 5;
+  doc2.text(`Due: ${formatDate(dueDate)}`, pageWidth / 2, y);
   doc2.setTextColor(100, 110, 130);
   if (inv.clientAddress) { doc2.text(inv.clientAddress, 14, y); y += 5; }
   if (inv.clientGSTIN) { doc2.text(`GSTIN: ${inv.clientGSTIN}`, 14, y); y += 5; }

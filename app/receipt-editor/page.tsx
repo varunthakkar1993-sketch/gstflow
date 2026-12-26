@@ -7,7 +7,7 @@ import { isProUser, drawBrandFooter } from '../../lib/branding';
 import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
-import { todayISO } from '../../lib/payments';
+import { formatDate, todayISO } from '../../lib/payments';
 import { openWhatsApp, unlockDoc, type DocAction } from '../../lib/doc-pay';
 
 export default function ReceiptEditor() {
@@ -109,7 +109,7 @@ export default function ReceiptEditor() {
     doc2.text('RECEIPT', pageWidth - 14, 24, { align: 'right' });
     doc2.setFontSize(8); doc2.setFont('helvetica', 'normal');
     doc2.setTextColor(180, 195, 230);
-    doc2.text(`${receiptData.receiptNumber}  ·  ${receiptData.date}`, pageWidth - 14, 32, { align: 'right' });
+    doc2.text(`${receiptData.receiptNumber}  ·  ${formatDate(receiptData.date)}`, pageWidth - 14, 32, { align: 'right' });
 
     // Business info
     let y = 54;
@@ -144,7 +144,7 @@ export default function ReceiptEditor() {
     doc2.setTextColor(100, 110, 130); doc2.setFontSize(8);
     if (receiptData.clientEmail) { doc2.text(receiptData.clientEmail, 14, y); }
     doc2.setTextColor(60, 70, 90);
-    doc2.text(`Date: ${receiptData.date}`, pageWidth / 2, y); y += 5;
+    doc2.text(`Date: ${formatDate(receiptData.date)}`, pageWidth / 2, y); y += 5;
     doc2.setTextColor(100, 110, 130);
     if (receiptData.clientAddress) { doc2.text(receiptData.clientAddress, 14, y); }
     if (receiptData.invoiceRef) {
@@ -276,7 +276,7 @@ export default function ReceiptEditor() {
 
   const sendWhatsApp = async () => {
     if (!(await unlock(savedId, 'share'))) return;
-    const msg = encodeURIComponent(`Hi ${receiptData.clientName}, please find your payment receipt ${receiptData.receiptNumber} for Rs. ${amountReceived.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${receiptData.date}. Thank you!`);
+    const msg = encodeURIComponent(`Hi ${receiptData.clientName}, please find your payment receipt ${receiptData.receiptNumber} for Rs. ${amountReceived.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${formatDate(receiptData.date)}. Thank you!`);
     posthog.capture('receipt_whatsapped', { receipt_number: receiptData.receiptNumber, amount: amountReceived });
     openWhatsApp(`https://wa.me/?text=${msg}`);
   };
@@ -547,7 +547,7 @@ export default function ReceiptEditor() {
                   </div>
                   <div className="summary-inv-row">
                     <span>Date</span>
-                    <span>{receiptData.date}</span>
+                    <span>{formatDate(receiptData.date)}</span>
                   </div>
                   <div className="summary-inv-row">
                     <span>Client</span>

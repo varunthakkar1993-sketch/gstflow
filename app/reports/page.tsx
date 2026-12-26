@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import { formatDate } from '../../lib/payments';
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 
@@ -191,7 +192,7 @@ export default function Reports() {
           const rate = parseFloat(inv.gstRate) || 0;
           const gst = sub * rate / 100;
           pdf.setTextColor(30, 40, 60);
-          pdf.text(inv.date || '', 16, y);
+          pdf.text(formatDate(inv.date), 16, y);
           pdf.text(inv.invoiceNumber || '', 40, y);
           pdf.text((inv.clientName || '').substring(0, 22), 68, y);
           pdf.text(`Rs. ${sub.toLocaleString('en-IN')}`, 115, y);
@@ -240,7 +241,7 @@ export default function Reports() {
         expenses.forEach((exp: any) => {
           if (y > ph - 30) { pdf.addPage(); y = 20; }
           pdf.setTextColor(30, 40, 60);
-          pdf.text(exp.date || '', 16, y);
+          pdf.text(formatDate(exp.date), 16, y);
           pdf.text((exp.category || '').substring(0, 18), 40, y);
           pdf.text((exp.vendor || '').substring(0, 18), 80, y);
           pdf.text((exp.description || '').substring(0, 22), 118, y);
@@ -527,7 +528,7 @@ export default function Reports() {
                             const gst = sub * rate / 100;
                             return (
                               <tr key={inv.id}>
-                                <td>{inv.date}</td>
+                                <td>{formatDate(inv.date)}</td>
                                 <td style={{ color: '#2563eb', fontWeight: 500 }}>{inv.invoiceNumber}</td>
                                 <td>{inv.clientName || '—'}</td>
                                 <td>Rs. {sub.toLocaleString('en-IN')}</td>
@@ -572,7 +573,7 @@ export default function Reports() {
                         <>
                           {expenses.map((exp: any) => (
                             <tr key={exp.id}>
-                              <td>{exp.date}</td>
+                              <td>{formatDate(exp.date)}</td>
                               <td>{exp.category}</td>
                               <td>{exp.vendor || '—'}</td>
                               <td>{exp.description || '—'}</td>

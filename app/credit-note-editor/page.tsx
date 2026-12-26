@@ -8,7 +8,7 @@ import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCoun
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, normalizeGSTIN } from '../../lib/validators';
-import { todayISO } from '../../lib/payments';
+import { formatDate, todayISO } from '../../lib/payments';
 
 const REASONS = [
   'Sales return',
@@ -113,7 +113,7 @@ export default function CreditNoteEditor() {
     d.setFontSize(20); d.setFont('helvetica', 'bold'); d.setTextColor(255, 255, 255);
     d.text('CREDIT NOTE', pw - 14, 24, { align: 'right' });
     d.setFontSize(8); d.setFont('helvetica', 'normal'); d.setTextColor(250, 200, 200);
-    d.text(`${data.creditNoteNumber}  ·  ${data.date}`, pw - 14, 32, { align: 'right' });
+    d.text(`${data.creditNoteNumber}  ·  ${formatDate(data.date)}`, pw - 14, 32, { align: 'right' });
 
     let y = 54;
     d.setFontSize(13); d.setFont('helvetica', 'bold'); d.setTextColor(153, 27, 27);
@@ -139,7 +139,7 @@ export default function CreditNoteEditor() {
     d.setTextColor(100, 110, 130);
     if (data.clientAddress) d.text(data.clientAddress, 14, y);
     d.setTextColor(60, 70, 90);
-    if (data.invoiceDate) d.text(`Invoice Date: ${data.invoiceDate}`, pw / 2, y);
+    if (data.invoiceDate) d.text(`Invoice Date: ${formatDate(data.invoiceDate)}`, pw / 2, y);
     y += 5;
     if (data.clientGSTIN) { d.setTextColor(100, 110, 130); d.text(`GSTIN: ${data.clientGSTIN}`, 14, y); y += 5; }
     y += 5;
@@ -364,7 +364,7 @@ export default function CreditNoteEditor() {
 
           {linkedInvoice && (
             <div className="linked">
-              Crediting against invoice <strong>{linkedInvoice.invoiceNumber}</strong> dated {linkedInvoice.date}, original taxable value Rs. {(linkedInvoice.amount || 0).toLocaleString('en-IN')}. Reduce the amount below if this is a partial credit.
+              Crediting against invoice <strong>{linkedInvoice.invoiceNumber}</strong> dated {formatDate(linkedInvoice.date)}, original taxable value Rs. {(linkedInvoice.amount || 0).toLocaleString('en-IN')}. Reduce the amount below if this is a partial credit.
             </div>
           )}
 
