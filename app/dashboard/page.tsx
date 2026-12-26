@@ -8,7 +8,7 @@ import { collection, query, where, getDocs, orderBy, doc, updateDoc, getDoc } fr
 import { paymentStatus, balanceDue, isDue, FREQUENCY_LABELS } from '../../lib/recurring';
 import posthog from 'posthog-js';
 import FirstInvoiceChecklist from '../components/FirstInvoiceChecklist';
-import { getInvoiceQuota, FREE_INVOICE_LIMIT } from '../../lib/invoice-limit';
+import { buyDownloads, checkDoc } from '../../lib/doc-pay';
 import { isSubscriptionActive, subscriptionEnd } from '../../lib/subscription';
 
 export default function Dashboard() {
@@ -21,9 +21,8 @@ export default function Dashboard() {
   // Only true once we know there are no invoices, not when the lookup failed.
   const [noInvoicesYet, setNoInvoicesYet] = useState(false);
   const [isPro, setIsPro] = useState(false);
-  const [showLimitModal, setShowLimitModal] = useState(false);
-  // New invoices counted against the free plan this month (the same counter the app enforces).
-  const [usedThisMonth, setUsedThisMonth] = useState(0);
+  // Paid downloads left; null until known.
+  const [downloads, setDownloads] = useState<number | null>(null);
   // Pro end date: shown when it is close, or when Pro has just ended.
   const [proEnd, setProEnd] = useState<Date | null>(null);
   const [proLapsed, setProLapsed] = useState(false);
@@ -64,7 +63,7 @@ export default function Dashboard() {
           if (end) setProEnd(end);
         } catch (e) {}
         try {
-          setUsedThisMonth((await getInvoiceQuota(currentUser.uid)).used);
+          setDownloads((await checkDoc(null)).credits);
         } catch (e) {}
       } else {
         window.location.href = '/login';
@@ -107,13 +106,13 @@ export default function Dashboard() {
   const thisMonthLive = activeInvoices(thisMonth);
   const thisMonthRevenue = thisMonthLive.reduce((sum, inv) => sum + (inv.total || 0), 0);
   const thisMonthGST = thisMonthLive.reduce((sum, inv) => sum + (inv.amount || 0) * (parseFloat(inv.gstRate) || 0) / 100, 0);
-  const thisMonthInvoiceCount = Math.min(usedThisMonth, FREE_INVOICE_LIMIT);
-  const freeLimit = FREE_INVOICE_LIMIT;
-  const atLimit = !isPro && thisMonthInvoiceCount >= freeLimit;
+
+  const topUp = async () => {
+    if (await buyDownloads('dashboard')) setDownloads((await checkDoc(null)).credits);
+  };
 
   const handleNewInvoice = (e: any) => {
     e.preventDefault();
-    if (atLimit) { setShowLimitModal(true); return; }
     window.location.href = '/editor?new=' + Date.now();
   };
 
@@ -221,8 +220,6 @@ export default function Dashboard() {
         .upgrade-banner-sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
         .upgrade-banner-btn { background: #2563eb; color: #fff; padding: 8px 18px; border-radius: 7px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background 0.15s; }
         .upgrade-banner-btn:hover { background: #1d4ed8; }
-        .progress-bar { height: 4px; background: #e5e9f5; border-radius: 4px; margin-top: 8px; overflow: hidden; width: 200px; }
-        .progress-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
         .page-header { margin-bottom: 32px; }
         .page-header h2 { font-family: 'Lora', serif; font-size: 26px; color: #0f1f5c; font-weight: 600; }
         .page-header p { color: #6b7280; font-size: 14px; margin-top: 4px; }
@@ -264,15 +261,6 @@ export default function Dashboard() {
         .empty-icon { width: 56px; height: 56px; background: #eff6ff; border-radius: 14px; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; }
         .empty-title { font-family: 'Lora', serif; font-size: 17px; color: #0f1f5c; font-weight: 600; margin-bottom: 6px; }
         .empty-sub { font-size: 13.5px; color: #9ca3af; margin-bottom: 20px; }
-        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50; display: flex; align-items: center; justify-content: center; }
-        .modal { background: #fff; border-radius: 16px; width: 440px; padding: 36px; text-align: center; }
-        .modal-icon { width: 56px; height: 56px; background: #fff7ed; border-radius: 14px; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; }
-        .modal-title { font-family: 'Lora', serif; font-size: 20px; color: #0f1f5c; font-weight: 600; margin-bottom: 10px; }
-        .modal-sub { font-size: 14px; color: #6b7280; line-height: 1.6; margin-bottom: 28px; }
-        .modal-btn-primary { display: block; width: 100%; background: #2563eb; color: #fff; padding: 12px; border-radius: 9px; font-size: 14px; font-weight: 600; text-decoration: none; margin-bottom: 10px; transition: background 0.15s; }
-        .modal-btn-primary:hover { background: #1d4ed8; }
-        .modal-btn-secondary { display: block; width: 100%; background: #f3f4f6; color: #374151; padding: 12px; border-radius: 9px; font-size: 14px; font-weight: 500; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; }
-        .modal-btn-secondary:hover { background: #e5e7eb; }
       
         .field label { font-size: 13.5px; }
         .field input, .field textarea, .field select { font-size: 15px; }
@@ -384,7 +372,7 @@ export default function Dashboard() {
                 <div className="upgrade-banner">
                   <div>
                     <div className="upgrade-banner-text">Your Pro plan ended on {endLabel}</div>
-                    <div className="upgrade-banner-sub">You are on the free plan now: 5 invoices a month. Renew to get unlimited invoices back.</div>
+                    <div className="upgrade-banner-sub">Your data is safe. Downloads are ₹10 each now. Renew to get unlimited downloads back.</div>
                   </div>
                   <a href="/pricing" className="upgrade-banner-btn" onClick={() => posthog.capture('upgrade_cta_clicked', { cta: 'pro_lapsed' })}>Renew Pro →</a>
                 </div>
@@ -393,20 +381,15 @@ export default function Dashboard() {
             return null;
           })()}
 
-          {!isPro && !noInvoicesYet && (
+          {!isPro && !noInvoicesYet && downloads !== null && (
             <div className="upgrade-banner">
               <div>
-                <div className="upgrade-banner-text">
-                  {atLimit ? '🔒 Invoice limit reached for this month' : `${thisMonthInvoiceCount}/${freeLimit} invoices used this month`}
-                </div>
+                <div className="upgrade-banner-text">{downloads} download{downloads === 1 ? '' : 's'} left</div>
                 <div className="upgrade-banner-sub">
-                  {atLimit ? 'Upgrade to Pro for unlimited invoices, quotes and more.' : `${freeLimit - thisMonthInvoiceCount} invoices remaining. Upgrade for unlimited access.`}
-                </div>
-                <div className="progress-bar">
-                  <div className="progress-fill" style={{ width: `${Math.min((thisMonthInvoiceCount / freeLimit) * 100, 100)}%`, background: atLimit ? '#dc2626' : 'linear-gradient(90deg, #2563eb, #4f46e5)' }} />
+                  Saving is free. Each invoice, quotation or receipt PDF is ₹10, or 20 for ₹100.
                 </div>
               </div>
-              <a href="/pricing" className="upgrade-banner-btn">Upgrade to Pro →</a>
+              <button className="upgrade-banner-btn" style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit' }} onClick={topUp}>Buy downloads →</button>
             </div>
           )}
 
@@ -453,7 +436,7 @@ export default function Dashboard() {
               </div>
               <div>
                 <div className="action-title">Create New Invoice</div>
-                <div className="action-sub">{atLimit ? '⚠ Limit reached — upgrade to continue' : 'Generate a GST-compliant invoice'}</div>
+                <div className="action-sub">Generate a GST-compliant invoice</div>
               </div>
             </div>
             <a href="/gstr1" className="action-card">
@@ -497,7 +480,7 @@ export default function Dashboard() {
 
           <div className="section-header">
             <div className="section-title">Recent Invoices</div>
-            <button onClick={handleNewInvoice} className={`new-btn ${atLimit ? 'disabled' : ''}`}>
+            <button onClick={handleNewInvoice} className="new-btn">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               New Invoice
             </button>
@@ -562,19 +545,6 @@ export default function Dashboard() {
         </main>
       </div>
 
-      {showLimitModal && (
-        <div className="modal-overlay" onClick={() => setShowLimitModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-icon">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ea580c" strokeWidth="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-            </div>
-            <div className="modal-title">Monthly limit reached</div>
-            <div className="modal-sub">You have used all 5 free invoices this month. Upgrade to Pro for unlimited invoices, quotes, expense tracking and more.</div>
-            <a href="/pricing" className="modal-btn-primary">Upgrade to Pro →</a>
-            <button className="modal-btn-secondary" onClick={() => setShowLimitModal(false)}>Maybe later</button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

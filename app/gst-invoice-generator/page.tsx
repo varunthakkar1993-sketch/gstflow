@@ -4,7 +4,7 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 
 /**
- * /gst-invoice-generator: free GST invoice generator.
+ * /gst-invoice-generator: GST invoice generator.
  * Server Component (SEO + JSON-LD) wrapping a client-side tool. Client-side only, no DB.
  * Copy targets: gst invoice generator, gst bill generator, gst invoice maker,
  * tax invoice generator, create gst invoice online, "without login", and
@@ -15,15 +15,14 @@ import SiteFooter from "../components/SiteFooter";
 const PAGE_URL = "https://paavti.com/gst-invoice-generator";
 
 export const metadata: Metadata = {
-  title: "GST Invoice Generator: Free GST Bill Maker, No Login | Paavti",
+  title: "GST Invoice Generator: GST Bill Maker, No Login | Paavti",
   description:
-    "Free GST invoice generator for Indian businesses. Add GSTIN, HSN and items, get CGST, SGST or IGST worked out, and download the PDF. Current GST rates, no login.",
+    "GST invoice generator for Indian businesses. Add GSTIN, HSN and items, get CGST, SGST or IGST worked out, and download the PDF. No login, ₹10 per PDF.",
   keywords: [
     "gst invoice generator",
-    "free gst invoice generator",
     "gst bill generator",
     "gst invoice maker",
-    "gst bill maker online free",
+    "gst bill maker online",
     "tax invoice generator",
     "invoice generator india",
     "create gst invoice online",
@@ -32,7 +31,7 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: PAGE_URL },
   openGraph: {
-    title: "Free GST Invoice Generator, No Login | Paavti",
+    title: "GST Invoice Generator, No Login | Paavti",
     description:
       "Make a GST invoice online in two minutes. CGST, SGST and IGST worked out for you, with a UPI QR and PDF download.",
     url: PAGE_URL,
@@ -44,12 +43,12 @@ export const metadata: Metadata = {
 
 const faqs = [
   {
-    q: "Is this GST invoice generator really free?",
-    a: "Yes. You can create and download as many GST invoices as you like without paying or logging in. The PDF carries a small \"Made with Paavti\" line at the bottom. A free account adds saved invoices, payment tracking and GSTR-1 figures, and includes 5 invoices a month.",
+    q: "How much does a GST invoice cost?",
+    a: "Filling in and previewing an invoice costs nothing. Downloading or sharing it is ₹10, or ₹100 for 20 downloads that also work for quotations and receipts. Downloading the same invoice again is not charged. The PDF carries a small \"Made with Paavti\" line at the bottom. An account adds saved invoices, payment tracking and GSTR-1 figures.",
   },
   {
     q: "Can I make a GST invoice without login?",
-    a: "Yes. Fill in the form, then download the PDF or share it on WhatsApp. You only need an account if you want to save the invoice and track whether it has been paid.",
+    a: "Yes. Fill in the form, pay ₹10 by UPI, then download the PDF or share it on WhatsApp. You only need an account if you want to save the invoice and track whether it has been paid.",
   },
   {
     q: "GST invoice kaise banaye?",
@@ -85,7 +84,7 @@ const faqs = [
   },
   {
     q: "Can I save the invoice and edit it later?",
-    a: "Yes, with a free account. Tap Save this invoice and what you typed opens in your account, so you do not have to enter it again.",
+    a: "Yes, with an account. Saving costs nothing. Tap Save this invoice and what you typed opens in your account, so you do not have to enter it again.",
   },
 ];
 
@@ -134,7 +133,7 @@ export default function Page() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: PAGE_URL,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    offers: { "@type": "Offer", price: "10", priceCurrency: "INR" },
   };
   const howToSchema = {
     "@context": "https://schema.org",
@@ -146,7 +145,7 @@ export default function Page() {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Free tools", item: "https://paavti.com/tools" },
+      { "@type": "ListItem", position: 1, name: "Tools", item: "https://paavti.com/tools" },
       { "@type": "ListItem", position: 2, name: "GST invoice generator", item: PAGE_URL },
     ],
   };
@@ -166,10 +165,10 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · No login · Current GST rates
+              ₹10 per PDF · Preview first · No login
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Free GST Invoice Generator
+              GST Invoice Generator
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Make a GST bill online in about two minutes. Enter your GSTIN, client and items, and
@@ -319,12 +318,12 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Know which invoices are still unpaid</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              A free account saves your invoices and clients, shows who owes you, and prepares your
-              GSTR-1 figures. 5 invoices a month are free.
+              An account saves your invoices and clients, shows who owes you, and prepares your
+              GSTR-1 figures.
             </p>
             <a href="/signup?from=gst_invoice&next=%2Feditor"
               className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Create your free account
+              Create your account
             </a>
           </div>
         </div>

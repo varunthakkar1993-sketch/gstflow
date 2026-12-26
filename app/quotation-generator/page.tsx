@@ -4,26 +4,24 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 
 /**
- * /quotation-generator: free quotation / estimate generator.
+ * /quotation-generator: quotation / estimate generator.
  * Server Component (SEO + JSON-LD) wrapping a client-side tool. Client-side only, no DB.
  * Copy targets the Search Console queries this page shows for: quotation generator,
- * online quotation maker, free quotation maker, quotation creator, create/make
+ * online quotation maker, quotation creator, create/make
  * quotation online, online quote generator, quotation format, "without login".
  */
 
 const PAGE_URL = "https://paavti.com/quotation-generator";
 
 export const metadata: Metadata = {
-  title: "Quotation Generator: Free Online Quotation Maker, No Login | Paavti",
+  title: "Quotation Generator: Online Quotation Maker, No Login | Paavti",
   description:
-    "Free quotation generator for Indian businesses. Make a quotation online with GST, validity and terms, then download the PDF or send it on WhatsApp. No login, no watermark.",
+    "Quotation generator for Indian businesses. Make a quotation online with GST, validity and terms, then download the PDF or send it on WhatsApp. No login, ₹10 per PDF.",
   keywords: [
     "quotation generator",
     "quotation maker",
     "online quotation maker",
-    "free quotation maker",
-    "quotation maker online free",
-    "quotation maker online free without login",
+    "quotation maker online without login",
     "online quote generator",
     "quote generator",
     "create quotation online",
@@ -35,9 +33,9 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: PAGE_URL },
   openGraph: {
-    title: "Free Quotation Generator, No Login | Paavti",
+    title: "Quotation Generator, No Login | Paavti",
     description:
-      "Make a GST quotation online in 60 seconds. Download the PDF or send it on WhatsApp. Free, no login.",
+      "Make a GST quotation online in 60 seconds. Download the PDF or send it on WhatsApp. No login.",
     url: PAGE_URL,
     siteName: "Paavti",
     locale: "en_IN",
@@ -48,11 +46,11 @@ export const metadata: Metadata = {
 const faqs = [
   {
     q: "Can I make a quotation online without login?",
-    a: "Yes. This quotation generator works fully in your browser with no signup and no login. Fill in the details, download the PDF or share it on WhatsApp. An account is optional and only useful if you want to save clients and convert quotes into invoices later.",
+    a: "Yes. There is no signup and no login. Fill in the details, check the preview, pay ₹10 by UPI, then download the PDF or share it on WhatsApp. An account is optional and only useful if you want to save clients and convert quotes into invoices later.",
   },
   {
-    q: "Is this quotation maker really free?",
-    a: "Yes. There is no charge, no watermark on your quotation and no limit on how many you create. The PDF carries a small \"Made with Paavti\" line at the bottom, nothing more.",
+    q: "How much does a quotation cost?",
+    a: "Filling in and previewing a quotation costs nothing. Downloading or sharing it is ₹10, or ₹100 for 20 downloads that also work for invoices and receipts. Downloading the same quotation again is not charged. The PDF carries a small \"Made with Paavti\" line at the bottom, nothing more.",
   },
   {
     q: "How do I make a quotation online?",
@@ -84,7 +82,7 @@ const faqs = [
   },
   {
     q: "Can I convert a quotation into an invoice?",
-    a: "Yes. With a free Paavti account, an accepted quotation converts into a GST invoice in one click, carrying the items, client and totals across so you do not retype anything.",
+    a: "Yes. With a Paavti account, an accepted quotation converts into a GST invoice in one click, carrying the items, client and totals across so you do not retype anything.",
   },
 ];
 
@@ -133,7 +131,7 @@ export default function Page() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: PAGE_URL,
-    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    offers: { "@type": "Offer", price: "10", priceCurrency: "INR" },
   };
   const howToSchema = {
     "@context": "https://schema.org",
@@ -150,7 +148,7 @@ export default function Page() {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Free tools", item: "https://paavti.com/tools" },
+      { "@type": "ListItem", position: 1, name: "Tools", item: "https://paavti.com/tools" },
       { "@type": "ListItem", position: 2, name: "Quotation generator", item: PAGE_URL },
     ],
   };
@@ -169,15 +167,15 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · No login · No watermark
+              ₹10 per PDF · Preview first · No login
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Free Quotation Generator: Make a Quotation Online
+              Quotation Generator: Make a Quotation Online
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Create a professional quotation, quote or estimate in 60 seconds. Add your items,
               GST and validity, then download a clean PDF or send it straight to your client on
-              WhatsApp. Free online quotation maker for Indian shops, contractors, freelancers
+              WhatsApp. Online quotation maker for Indian shops, contractors, freelancers
               and small businesses, with no signup needed.
             </p>
           </div>
@@ -325,7 +323,7 @@ export default function Page() {
           <div className="mx-auto max-w-3xl px-5 py-12 text-slate-700">
             <h2 className={h2}>After the quotation: invoices and receipts</h2>
             <p className="mt-3">
-              Once the client accepts, these free tools cover the rest of the job, all usable
+              Once the client accepts, these tools cover the rest of the job, all usable
               without an account:
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
@@ -343,11 +341,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Turn accepted quotes into invoices</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a free account to save your clients and convert any quotation into a GST
+              Create an account to save your clients and convert any quotation into a GST
               invoice in one click.
             </p>
             <a href="/signup?from=quotation" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Create your free account
+              Create your account
             </a>
           </div>
         </div>

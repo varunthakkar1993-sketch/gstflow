@@ -13,13 +13,12 @@ import ReceiptAppLinks from "../components/ReceiptAppLinks";
 const URL = "https://paavti.com/receipt-generator";
 
 export const metadata: Metadata = {
-  title: "Free Online Receipt Generator (India) — Make a Receipt PDF | Paavti",
+  title: "Online Receipt Generator (India): Make a Receipt PDF | Paavti",
   description:
-    "Free online receipt generator for Indian businesses. Make a cash, UPI, bank transfer or sales receipt with amount in words and a receipt number, then download the PDF.",
+    "Online receipt generator for Indian businesses. Make a cash, UPI, bank transfer or sales receipt with amount in words and a receipt number, then download the PDF for ₹10.",
   keywords: [
     "online receipt generator",
     "receipt generator",
-    "free receipt generator",
     "receipt maker online",
     "online receipt maker",
     "receipt generator india",
@@ -30,7 +29,7 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: URL },
   openGraph: {
-    title: "Free Online Receipt Generator | Paavti",
+    title: "Online Receipt Generator | Paavti",
     description:
       "Make a professional receipt for cash, UPI, bank transfer or cheque payments in under a minute. Amount in words, receipt numbering, PDF download.",
     url: URL,
@@ -46,8 +45,8 @@ const faqs = [
     a: "It is a tool that turns a few details (who paid, how much, when and how) into a properly formatted receipt you can download as a PDF and send. You do not need a template, Word or Excel. Paavti's receipt generator adds the amount in words, a receipt number and your business details automatically.",
   },
   {
-    q: "Is this receipt generator free?",
-    a: "Yes. Filling in and previewing a receipt is free with no signup. To download or share the PDF you create a free account, which takes about 30 seconds and needs no card. The account keeps your receipts in one numbered series.",
+    q: "How much does a receipt cost?",
+    a: "Filling in and previewing a receipt costs nothing. Downloading or sharing the PDF is ₹10, or ₹100 for 20 downloads that also work for invoices and quotations. You can pay by UPI and you do not need an account. Downloading the same receipt again is not charged.",
   },
   {
     q: "What types of receipts can I make?",
@@ -98,19 +97,19 @@ export default function Page() {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     name: "Paavti Online Receipt Generator",
-    alternateName: ["Paavti Receipt Maker", "Free Receipt Generator"],
+    alternateName: ["Paavti Receipt Maker"],
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: URL,
     inLanguage: "en-IN",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    offers: { "@type": "Offer", price: "10", priceCurrency: "INR" },
   };
   const breadcrumbSchema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Paavti", item: "https://paavti.com" },
-      { "@type": "ListItem", position: 2, name: "Free tools", item: "https://paavti.com/tools" },
+      { "@type": "ListItem", position: 2, name: "Tools", item: "https://paavti.com/tools" },
       { "@type": "ListItem", position: 3, name: "Online Receipt Generator", item: URL },
     ],
   };
@@ -126,10 +125,10 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · Preview without signing up
+              ₹10 per PDF · Preview first · No login
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Free Online Receipt Generator
+              Online Receipt Generator
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Make a professional receipt in under a minute. Enter who paid, how much and how, and get a
@@ -214,7 +213,7 @@ export default function Page() {
             <p className="mt-3">
               Number receipts in one unbroken series, such as RCP-001, RCP-002, with no gaps or duplicates.
               Issue a separate receipt for each part payment against the same invoice, so the balance due
-              can always be proved from the receipts. A free Paavti account does the numbering for you.
+              can always be proved from the receipts. A Paavti account does the numbering for you.
             </p>
             <p className="mt-3">
               Only issue a receipt for money you have actually received. Every receipt made here carries a
@@ -245,11 +244,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Every receipt, numbered and matched to its invoice</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              A free account keeps your receipts in one series, shows which invoices are still unpaid, and
+              An account keeps your receipts in one series, shows which invoices are still unpaid, and
               lets you send a receipt the moment you are paid.
             </p>
             <a href="/signup?from=receipt_generator" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Create your free account
+              Create your account
             </a>
           </div>
         </div>

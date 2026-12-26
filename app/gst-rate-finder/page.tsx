@@ -143,11 +143,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Found your rate? Make the invoice</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a fully compliant GST invoice with the right rate and HSN code built in. Free, no
-              watermark, no signup to start.
+              Create a fully compliant GST invoice with the right rate and HSN code built in. No signup
+              needed, ₹10 per PDF.
             </p>
             <a href="/gst-invoice-generator" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Open the free invoice generator
+              Open the invoice generator
             </a>
           </div>
         </div>

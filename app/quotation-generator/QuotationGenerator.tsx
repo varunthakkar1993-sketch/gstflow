@@ -4,14 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
 import { GST_RATES } from "../../lib/gst";
 import { todayISO } from "../../lib/payments";
+import { openWhatsApp, readPayDraft, savePayDraft, unlockDoc, type DocAction } from "../../lib/doc-pay";
+import PreviewMark from "../components/PreviewMark";
 
 /**
- * Free Quotation / Estimate Generator (client-side only, no DB).
- * Anonymous visitors create, download and share a quotation for free, with no
- * login: "quotation maker online free without login" is one of the queries
- * this page ranks for, so the PDF itself is never gated. Every PDF and share
- * carries a "Made with Paavti" line. After a download, an inline card (not a
- * popup) offers the free account: save clients, convert quote to invoice.
+ * Quotation / Estimate Generator. Anyone can fill in and preview a quotation.
+ * Downloading or sharing it goes through the pay step (lib/doc-pay), with no
+ * login, because "without login" is one of the queries this page ranks for.
+ * Every PDF and share carries a "Made with Paavti" line. After a download, an
+ * inline card (not a popup) offers an account: save clients, convert to invoice.
  * FunnelTracker's generic save prompt is suppressed on this page for that reason.
  */
 
@@ -49,6 +50,20 @@ export default function QuotationGenerator() {
     }
   }, [meta.date]);
 
+  // Paying can reload the page on a phone: bring back what was typed.
+  useEffect(() => {
+    const d = readPayDraft<{ from: typeof from; to: typeof to; meta: typeof meta; items: Item[]; notes: string }>("quotation");
+    if (!d) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setFrom(d.from);
+    setTo(d.to);
+    setMeta(d.meta);
+    setItems(d.items);
+    setNotes(d.notes);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    idRef.current = Math.max(0, ...d.items.map((it) => it.id)) + 1;
+  }, []);
+
   const { subtotal, tax, total } = useMemo(() => {
     let subtotal = 0;
     let tax = 0;
@@ -70,9 +85,19 @@ export default function QuotationGenerator() {
     setItems((prev) => [...prev, { id: idRef.current++, desc: "New item", qty: 1, rate: 0, gst: 18 }]);
   const removeItem = (id: number) => setItems((prev) => prev.filter((it) => it.id !== id));
 
+  function unlock(action: DocAction) {
+    savePayDraft("quotation", { from, to, meta, items, notes });
+    return unlockDoc(
+      { type: "quotation", number: meta.number, seller: from.name, party: to.name, date: meta.date, total },
+      action,
+      "quotation_generator",
+    );
+  }
+
   async function downloadPdf() {
     setDownloading(true);
     try {
+      if (!(await unlock("download"))) return;
       const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const W = 595;
@@ -185,7 +210,7 @@ export default function QuotationGenerator() {
       doc.setTextColor(150, 154, 165);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
-      const foot = "Made with Paavti  |  Free quotation maker at paavti.com";
+      const foot = "Made with Paavti  |  Quotation maker at paavti.com";
       doc.textWithLink(foot, (W - doc.getTextWidth(foot)) / 2, 812, { url: PAGE_URL });
 
       doc.save(`${meta.number || "quotation"}.pdf`);
@@ -200,7 +225,8 @@ export default function QuotationGenerator() {
     }
   }
 
-  function shareWhatsApp() {
+  async function shareWhatsApp() {
+    if (!(await unlock("share"))) return;
     const lines = [
       `*Quotation ${meta.number}* from ${from.name || "us"}`,
       `For: ${to.name || "-"}`,
@@ -208,9 +234,9 @@ export default function QuotationGenerator() {
       `*Total: ${rs(total)}*`,
       meta.valid ? `Valid until ${meta.valid}` : "",
       notes ? `\n${notes}` : "",
-      `\nMade with Paavti, free quotation maker: ${PAGE_URL}`,
+      `\nMade with Paavti: ${PAGE_URL}`,
     ].filter(Boolean);
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
+    openWhatsApp(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`);
     setDone((d) => d ?? "share");
     posthog.capture("quotation_whatsapp_shared", { source: "quotation_generator", total, item_count: items.length });
   }
@@ -283,7 +309,8 @@ export default function QuotationGenerator() {
 
       {/* PREVIEW */}
       <div>
-        <div className="overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+          <PreviewMark />
           <div className="flex items-start justify-between bg-[#0f1f5c] px-5 py-4 text-white">
             <div>
               <h4 className="text-xl font-bold">{from.name || "Your Business"}</h4>
@@ -346,21 +373,21 @@ export default function QuotationGenerator() {
               </div>
             ) : null}
             <div className="mt-4 border-t border-slate-100 pt-2 text-center text-[10.5px] text-slate-400">
-              Made with Paavti · Free quotation maker at paavti.com
+              Made with Paavti · Quotation maker at paavti.com
             </div>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
           <button onClick={downloadPdf} disabled={downloading} className="rounded-lg bg-[#2563eb] px-5 py-2.5 font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
-            {downloading ? "Preparing…" : "⬇ Download PDF (free)"}
+            {downloading ? "Preparing…" : "⬇ Download PDF"}
           </button>
           <button onClick={shareWhatsApp} className="rounded-lg bg-[#25D366] px-5 py-2.5 font-semibold text-white hover:bg-[#1ebe5a]">
             Share on WhatsApp
           </button>
         </div>
         <p className="mt-2 text-[12.5px] text-slate-500">
-          Free and unlimited, no login needed. Nothing you type leaves your browser.
+          ₹10 for this quotation, or 20 downloads for ₹100. Pay by UPI, no login needed.
         </p>
 
         {done ? (
@@ -369,7 +396,7 @@ export default function QuotationGenerator() {
               {done === "download" ? "Quotation downloaded." : "Quotation shared."} When the client says yes, skip the retyping.
             </div>
             <p className="mt-1 text-[13px] text-slate-600">
-              A free Paavti account saves this client and turns the quotation into a GST invoice in one click,
+              A Paavti account saves this client and turns the quotation into a GST invoice in one click,
               with a UPI QR so you get paid faster.
             </p>
             <a
@@ -377,7 +404,7 @@ export default function QuotationGenerator() {
               onClick={() => posthog.capture("signup_cta_clicked", { source: "quotation_generator", cta: `after_${done}` })}
               className="mt-3 inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]"
             >
-              Create a free account
+              Create an account
             </a>
           </div>
         ) : (
@@ -386,7 +413,7 @@ export default function QuotationGenerator() {
             onClick={() => posthog.capture("signup_cta_clicked", { source: "quotation_generator", cta: "save_and_convert" })}
             className="mt-3 inline-block text-[13px] font-semibold text-[#2563eb] hover:underline"
           >
-            Save clients and convert quotes to invoices with a free account →
+            Save clients and convert quotes to invoices with an account →
           </a>
         )}
       </div>

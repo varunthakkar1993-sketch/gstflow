@@ -80,7 +80,7 @@ export default function AppReceiptLanding({ c }: { c: AppReceiptConfig }) {
         </section>
 
         <div className="mx-auto max-w-6xl px-5">
-          <PaymentReceiptGenerator defaultMode={c.mode} source={c.source} />
+          <PaymentReceiptGenerator defaultMode={c.mode} source={c.source} paid={false} />
         </div>
 
         <section className="border-t border-slate-200">
@@ -139,7 +139,7 @@ export default function AppReceiptLanding({ c }: { c: AppReceiptConfig }) {
               ))}
               <li><a className="text-[#2563eb] underline" href="/rent-receipt-generator">Rent receipt generator</a>, HRA-ready rent receipts</li>
               <li><a className="text-[#2563eb] underline" href="/gst-invoice-generator">GST invoice generator</a>, for the invoice the payment settles</li>
-              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Quotation generator</a>, to send a free quotation before the job</li>
+              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Quotation generator</a>, to send a quotation before the job</li>
             </ul>
           </div>
         </section>

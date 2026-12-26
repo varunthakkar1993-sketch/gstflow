@@ -1,16 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ---- Free plan: 5 invoices a month (see lib/invoice-limit.ts) ----
-    // Pro = an active plan that hasn't run out. Lifetime never runs out.
-    // Plans bought before expiry dates existed have no expiresAt field.
-    function isPro() {
-      let sub = /databases/$(database)/documents/subscriptions/$(request.auth.uid);
-      return exists(sub) && get(sub).data.status == 'active'
-        && (get(sub).data.get('billing', '') == 'lifetime'
-            || !('expiresAt' in get(sub).data)
-            || (get(sub).data.expiresAt is timestamp && get(sub).data.expiresAt > request.time));
-    }
+    // Saving is unlimited. Payment is taken when a finished PDF is downloaded,
+    // shared or emailed. Paid downloads live in wallets, docPayments and
+    // planPayments, which have no rule here on purpose: only the server (Admin
+    // SDK) may read or write them. See lib/doc-wallet.ts.
+
     // UTC calendar month, e.g. "2026-12". The app writes the same key.
     function usageMonth() {
       return string(request.time.year()) + '-' + string(request.time.month());
@@ -22,19 +17,9 @@ service cloud.firestore {
       return exists(usagePath()) && get(usagePath()).data.month == usageMonth()
         ? get(usagePath()).data.count : 0;
     }
-    // The counter moved up by one, within the limit, for this very invoice.
-    function quotaTaken(invoiceId) {
-      let after = getAfter(usagePath()).data;
-      return after.month == usageMonth()
-        && after.count == usedBefore() + 1
-        && after.count <= 5
-        && after.lastInvoiceId == invoiceId;
-    }
-
     match /invoices/{invoiceId} {
       allow create: if request.auth != null
-                    && request.resource.data.userId == request.auth.uid
-                    && (isPro() || quotaTaken(invoiceId));
+                    && request.resource.data.userId == request.auth.uid;
       allow read, delete: if request.auth != null
                                    && resource.data.userId == request.auth.uid;
       // The number can't change, so an old invoice can't be recycled as a new one.
@@ -43,7 +28,8 @@ service cloud.firestore {
                     && request.resource.data.userId == request.auth.uid
                     && request.resource.data.get('invoiceNumber', '') == resource.data.get('invoiceNumber', '');
     }
-    // Invoice counter. Only ever goes up by one, together with a new invoice.
+    // The old monthly invoice counter. The app no longer uses it; the rule stays so
+    // that tabs opened before the change can still save. Safe to remove later.
     match /usage/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create, update: if request.auth != null

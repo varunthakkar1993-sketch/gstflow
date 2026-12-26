@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { isProUser, drawBrandFooter } from '../../lib/branding';
-import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { todayISO } from '../../lib/payments';
+import { openWhatsApp, unlockDoc, type DocAction } from '../../lib/doc-pay';
 
 export default function ReceiptEditor() {
   const [user, setUser] = useState<any>(null);
@@ -16,6 +17,7 @@ export default function ReceiptEditor() {
   const [profile, setProfile] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
   const [receiptSaved, setReceiptSaved] = useState(false);
+  const [savedId, setSavedId] = useState('');
   const [pdfBase64, setPdfBase64] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -191,14 +193,19 @@ export default function ReceiptEditor() {
     return doc2;
   };
 
+  const docMeta = (id: string) => ({
+    type: 'receipt' as const, id, number: receiptData.receiptNumber, seller: profile?.businessName || '',
+    party: receiptData.clientName, date: receiptData.date, total: amountReceived,
+  });
+  const unlock = (id: string, action: DocAction) => unlockDoc(docMeta(id), action, 'receipt_editor');
+
   const generateAndSavePDF = async () => {
     setLoading(true);
     try {
       const doc2 = await buildPDF();
-      doc2.save(`Paavti-${receiptData.receiptNumber}.pdf`);
       const base64 = doc2.output('datauristring').split(',')[1];
       setPdfBase64(base64);
-      await addDoc(collection(db, 'receipts'), {
+      const payload = {
         userId: user.uid,
         receiptNumber: receiptData.receiptNumber,
         date: receiptData.date,
@@ -209,9 +216,15 @@ export default function ReceiptEditor() {
         amount: amountReceived,
         paymentMode: receiptData.paymentMode,
         notes: receiptData.notes,
-        createdAt: serverTimestamp(),
-      });
-      posthog.capture('receipt_generated', {
+      };
+      // "Download Again" updates the saved receipt instead of adding a copy.
+      let receiptId = savedId;
+      if (receiptId) await updateDoc(doc(db, 'receipts', receiptId), payload);
+      else {
+        receiptId = (await addDoc(collection(db, 'receipts'), { ...payload, createdAt: serverTimestamp() })).id;
+        setSavedId(receiptId);
+      }
+      posthog.capture(savedId ? 'receipt_updated' : 'receipt_generated', {
         receipt_number: receiptData.receiptNumber,
         amount: amountReceived,
         payment_mode: receiptData.paymentMode,
@@ -219,6 +232,8 @@ export default function ReceiptEditor() {
         has_client_email: !!receiptData.clientEmail,
       });
       setReceiptSaved(true);
+      // Saved either way. Only the finished PDF is paid for.
+      if (await unlock(receiptId, 'download')) doc2.save(`Paavti-${receiptData.receiptNumber}.pdf`);
     } catch (error) {
       console.error(error);
       posthog.captureException(error);
@@ -230,6 +245,7 @@ export default function ReceiptEditor() {
 
   const sendEmail = async () => {
     if (!receiptData.clientEmail) { alert('Please enter client email first.'); return; }
+    if (!(await unlock(savedId, 'email'))) return;
     setSending(true);
     try {
       const idToken = await auth.currentUser?.getIdToken();
@@ -245,6 +261,7 @@ export default function ReceiptEditor() {
           date: receiptData.date,
           pdfBase64,
           docType: 'receipt',
+          doc: docMeta(savedId),
         }),
       });
       if (res.ok) {
@@ -257,10 +274,11 @@ export default function ReceiptEditor() {
     finally { setSending(false); }
   };
 
-  const sendWhatsApp = () => {
+  const sendWhatsApp = async () => {
+    if (!(await unlock(savedId, 'share'))) return;
     const msg = encodeURIComponent(`Hi ${receiptData.clientName}, please find your payment receipt ${receiptData.receiptNumber} for Rs. ${amountReceived.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${receiptData.date}. Thank you!`);
     posthog.capture('receipt_whatsapped', { receipt_number: receiptData.receiptNumber, amount: amountReceived });
-    window.open(`https://wa.me/?text=${msg}`, '_blank');
+    openWhatsApp(`https://wa.me/?text=${msg}`);
   };
 
   return (
@@ -553,7 +571,7 @@ export default function ReceiptEditor() {
 
                   {!receiptSaved ? (
                     <button onClick={generateAndSavePDF} disabled={loading} className="btn-primary">
-                      {loading ? 'Generating…' : '↓ Generate & Download PDF'}
+                      {loading ? 'Generating…' : '↓ Save & Download PDF'}
                     </button>
                   ) : (
                     <>
@@ -561,7 +579,7 @@ export default function ReceiptEditor() {
                       <div className="action-btns">
                         <button onClick={generateAndSavePDF} disabled={loading} className="btn-secondary">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                          Download Again
+                          Download PDF
                         </button>
                         <button onClick={sendEmail} disabled={sending} className="btn-email">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>

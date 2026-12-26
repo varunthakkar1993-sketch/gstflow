@@ -23,11 +23,11 @@ export default function SiteFooter() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.svg" alt="Paavti" className="h-8 w-auto" />
             <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
-              Free GST invoicing and tax tools for Indian freelancers and small businesses.
+              GST invoicing and tax tools for Indian freelancers and small businesses.
             </p>
           </div>
           <div>
-            <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Free tools</h4>
+            <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Tools</h4>
             <ul className="mt-3 space-y-2">
               {tools.map((t) => (
                 <li key={t.href}>
@@ -35,7 +35,7 @@ export default function SiteFooter() {
                 </li>
               ))}
               <li>
-                <a href="/tools" className="text-[13px] font-semibold text-[#2563eb] hover:underline">All free tools →</a>
+                <a href="/tools" className="text-[13px] font-semibold text-[#2563eb] hover:underline">All tools →</a>
               </li>
             </ul>
           </div>

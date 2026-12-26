@@ -4,26 +4,25 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 
 /**
- * /rent-receipt-generator: free rent receipt generator for HRA claims.
+ * /rent-receipt-generator: rent receipt generator for HRA claims.
  * Server Component (SEO + JSON-LD) wrapping a client-side tool.
  */
 
 export const metadata: Metadata = {
-  title: "Free Rent Receipt Generator for HRA (Online) | Paavti",
+  title: "Rent Receipt Generator for HRA (Online) | Paavti",
   description:
-    "Generate rent receipts online free for your HRA claim: one receipt per month, with amount in words and landlord PAN. Download all months as a PDF. No signup.",
+    "Generate rent receipts online for your HRA claim: one receipt per month, with amount in words and landlord PAN. Download all months as one PDF for ₹10. No signup.",
   keywords: [
     "rent receipt generator",
     "rent receipt for hra",
-    "free rent receipt",
     "rent receipt format",
     "rent receipt online",
   ],
   alternates: { canonical: "https://paavti.com/rent-receipt-generator" },
   openGraph: {
-    title: "Free Rent Receipt Generator for HRA | Paavti",
+    title: "Rent Receipt Generator for HRA | Paavti",
     description:
-      "Generate a year of rent receipts for your HRA claim in one click. Free, no signup.",
+      "Generate a year of rent receipts for your HRA claim in one click. No signup.",
     url: "https://paavti.com/rent-receipt-generator",
     siteName: "Paavti",
     locale: "en_IN",
@@ -45,8 +44,8 @@ const faqs = [
     a: "A revenue stamp is generally required only when rent is paid in cash and a single receipt exceeds ₹5,000. Payments by UPI, bank transfer or cheque don't need a stamp because there's already a payment trail.",
   },
   {
-    q: "Is this rent receipt generator free?",
-    a: "Yes, you can generate and download rent receipts for free, with no signup and no watermark.",
+    q: "How much do rent receipts cost?",
+    a: "Filling them in and previewing costs nothing. The PDF is ₹10 for the whole period, so a full year of monthly receipts is ₹10 in all. You can pay by UPI and you do not need an account.",
   },
 ];
 
@@ -67,7 +66,7 @@ export default function Page() {
     applicationCategory: "FinanceApplication",
     operatingSystem: "Web",
     url: "https://paavti.com/rent-receipt-generator",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    offers: { "@type": "Offer", price: "10", priceCurrency: "INR" },
   };
 
   return (
@@ -83,7 +82,7 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · No signup · For HRA claims
+              ₹10 for the full year · No signup · For HRA claims
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
               Rent Receipt Generator
@@ -161,7 +160,7 @@ export default function Page() {
             <h2 className="text-2xl font-bold">Freelancer or business? Send GST invoices too</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
               Paavti also creates GST-compliant invoices with a UPI QR code and
-              instant PDF, free to start.
+              instant PDF.
             </p>
             <a href="/gst-invoice-generator"
               className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">

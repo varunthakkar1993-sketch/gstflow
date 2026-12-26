@@ -5,12 +5,8 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import { useEffect } from 'react';
 import posthog from 'posthog-js';
-
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
+import { buyDownloads } from '../../lib/doc-pay';
+import { loadRazorpay } from '../../lib/razorpay-checkout';
 
 export default function PricingPage() {
   const [billing, setBilling] = useState<'monthly' | 'yearly'>('yearly');
@@ -21,14 +17,6 @@ export default function PricingPage() {
     const unsubscribe = onAuthStateChanged(auth, (u) => setUser(u));
     return () => unsubscribe();
   }, []);
-
-  const loadRazorpay = () => new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 
   const handlePayment = async (plan: string, billingType: string) => {
     if (!user) { window.location.href = '/signup'; return; }
@@ -141,6 +129,18 @@ export default function PricingPage() {
         .footer-links { display: flex; gap: 24px; }
         .footer-link { font-size: 13px; color: #9ca3af; text-decoration: none; }
         .footer-link:hover { color: #2563eb; }
+        @media (max-width: 820px) {
+          .nav { padding: 0 20px; }
+          .nav-link { display: none; }
+          .pricing-hero { padding: 44px 20px 28px; }
+          .pricing-title { font-size: 32px; }
+          .pricing-sub { font-size: 16px; }
+          .billing-toggle { margin-bottom: 20px; }
+          .pricing-grid { grid-template-columns: 1fr; gap: 28px; max-width: 460px; padding: 0 20px 56px; }
+          .plan-card { padding: 28px 22px; }
+          .faq { padding: 0 20px 56px; }
+          .footer { padding: 24px 20px; flex-wrap: wrap; gap: 14px; }
+        }
       `}</style>
 
       <nav className="nav">
@@ -150,14 +150,14 @@ export default function PricingPage() {
           <a href="/#how-it-works" className="nav-link">How it works</a>
           <a href="/pricing" className="nav-link" style={{ color: '#0f1f5c', fontWeight: 500 }}>Pricing</a>
           <a href="/login" className="nav-link">Login</a>
-          <a href="/signup" className="nav-cta">Start Free</a>
+          <a href="/signup" className="nav-cta">Sign up</a>
         </div>
       </nav>
 
       <div className="pricing-hero">
         <div className="section-label">Pricing</div>
         <h1 className="pricing-title">Simple, honest pricing</h1>
-        <p className="pricing-sub">Start free, upgrade when you are ready. No hidden charges, no surprises.</p>
+        <p className="pricing-sub">Pay ₹10 for one PDF, or go unlimited. See your document before you pay.</p>
         <div className="billing-toggle">
           <button className={`toggle-btn ${billing === 'monthly' ? 'active' : ''}`} onClick={() => setBilling('monthly')}>Monthly</button>
           <button className={`toggle-btn ${billing === 'yearly' ? 'active' : ''}`} onClick={() => setBilling('yearly')}>
@@ -168,23 +168,20 @@ export default function PricingPage() {
 
       <div className="pricing-grid">
         <div className="plan-card">
-          <div className="plan-name">Free</div>
-          <div className="plan-price">Rs. 0 <span>/ forever</span></div>
-          <div className="plan-desc">Perfect for freelancers just getting started.</div>
+          <div className="plan-name">Pay per download</div>
+          <div className="plan-price">Rs. 10 <span>/ PDF</span></div>
+          <div className="plan-desc">Or Rs. 100 for 20 downloads, Rs. 5 each.</div>
           <div className="plan-divider" />
           <ul className="features-list">
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>5 invoices per month</li>
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>5 quotes per month</li>
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>GST compliant PDFs</li>
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>UPI QR code</li>
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>3 clients</li>
-            <li className="feature-item disabled"><span className="cross"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/></svg></span>Custom logo on invoices</li>
-            <li className="feature-item disabled"><span className="cross"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/></svg></span>Expense tracker</li>
-            <li className="feature-item disabled"><span className="cross"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/></svg></span>WhatsApp sharing</li>
-            <li className="feature-item disabled"><span className="cross"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/></svg></span>Business dashboard</li>
-            <li className="feature-item disabled"><span className="cross"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/></svg></span>Remove Paavti branding</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Preview before you pay</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>For invoices, quotations and receipts</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>No account needed</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Download the same one again at no cost</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>GST compliant PDFs with UPI QR</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Saving in your account is free</li>
           </ul>
-          <a href="/signup" className="plan-btn outline">Get Started Free</a>
+          <button className="plan-btn outline" onClick={() => buyDownloads('pricing')}>Buy 20 for Rs. 100</button>
+          <div className="yearly-note" style={{ color: '#6b7280' }}>For one PDF, pay when you download it</div>
         </div>
 
         <div className="plan-card featured">
@@ -194,7 +191,7 @@ export default function PricingPage() {
           <div className="plan-desc">{billing === 'yearly' ? 'Billed Rs. 2,499/year.' : 'Billed monthly.'}</div>
           <div className="plan-divider" />
           <ul className="features-list">
-            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Unlimited invoices</li>
+            <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Unlimited downloads, no per-PDF charge</li>
             <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Remove Paavti branding</li>
             <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>Unlimited quotes</li>
             <li className="feature-item"><span className="check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>GST compliant PDFs</li>
@@ -234,8 +231,8 @@ export default function PricingPage() {
       <div className="faq">
         <div className="faq-title">Frequently asked questions</div>
         <div className="faq-item">
-          <div className="faq-q">Is Paavti really free?</div>
-          <div className="faq-a">Yes. The free plan is free forever, no credit card needed. You get 5 invoices and 5 quotes per month, which is enough to get started.</div>
+          <div className="faq-q">What do I pay for?</div>
+          <div className="faq-a">You pay for the finished PDF. Making, previewing and saving a document costs nothing. Downloading, sharing or emailing it is ₹10, or ₹100 for 20. The same document is never charged twice, and Pro and Lifetime have no limit.</div>
         </div>
         <div className="faq-item">
           <div className="faq-q">Can I upgrade or cancel anytime?</div>

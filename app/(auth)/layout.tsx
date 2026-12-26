@@ -36,7 +36,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <div className="auth-check"><div className="auth-check-icon">✓</div> GST compliant invoices with UPI QR</div>
             <div className="auth-check"><div className="auth-check-icon">✓</div> Send via email or WhatsApp</div>
             <div className="auth-check"><div className="auth-check-icon">✓</div> Track expenses and net profit</div>
-            <div className="auth-check"><div className="auth-check-icon">✓</div> Free forever, no credit card needed</div>
+            <div className="auth-check"><div className="auth-check-icon">✓</div> Saving is free, pay ₹10 only for a PDF</div>
           </div>
         </div>
         <div className="auth-form-side">

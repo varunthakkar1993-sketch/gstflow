@@ -11,6 +11,7 @@ import posthog from 'posthog-js';
 import { paymentStatus, balanceDue } from '../../../lib/recurring';
 import { isProUser, drawBrandFooter } from '../../../lib/branding';
 import { isCancelled, deleteBlocker } from '../../../lib/invoice-cancel';
+import { openWhatsApp, unlockDoc, type DocAction } from '../../../lib/doc-pay';
 import { PAYMENT_MODES, PaymentEntry, round2, todayISO, effectiveDueDate, daysOverdue, formatDate, whatsAppLink, toWhatsAppNumber } from '../../../lib/payments';
 
 export default function InvoiceDetail() {
@@ -163,15 +164,26 @@ export default function InvoiceDetail() {
     return doc2;
   };
 
+  const docMeta = () => ({
+    type: 'invoice' as const, id, number: invoice.invoiceNumber || '', seller: profile?.businessName || '',
+    party: invoice.clientName || '', date: invoice.date || '', total: Number(invoice.total) || 0,
+  });
+  const unlock = (action: DocAction) => unlockDoc(docMeta(), action, 'invoice_page');
+
   const handleDownload = async () => {
     setDownloading(true);
-    const doc2 = await buildPDF();
-    doc2.save(`Paavti-${invoice.invoiceNumber}.pdf`);
-    setDownloading(false);
+    try {
+      if (!(await unlock('download'))) return;
+      const doc2 = await buildPDF();
+      doc2.save(`Paavti-${invoice.invoiceNumber}.pdf`);
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleEmail = async () => {
     if (!invoice.clientEmail) { alert('No client email on this invoice.'); return; }
+    if (!(await unlock('email'))) return;
     setSending(true);
     const doc2 = await buildPDF();
     const base64 = doc2.output('datauristring').split(',')[1];
@@ -187,6 +199,7 @@ export default function InvoiceDetail() {
         total: (invoice.total || 0).toLocaleString('en-IN'),
         date: invoice.date,
         pdfBase64: base64,
+        doc: docMeta(),
       }),
     });
     if (res.ok) alert('✅ Invoice emailed successfully!');
@@ -194,9 +207,10 @@ export default function InvoiceDetail() {
     setSending(false);
   };
 
-  const handleWhatsApp = () => {
+  const handleWhatsApp = async () => {
+    if (!(await unlock('share'))) return;
     const msg = encodeURIComponent(`Hi ${invoice.clientName}, please find your invoice ${invoice.invoiceNumber} for Rs. ${(invoice.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'} dated ${invoice.date}. Thank you for your business!`);
-    window.open(`https://wa.me/${toWhatsAppNumber(clientPhone)}?text=${msg}`, '_blank');
+    openWhatsApp(`https://wa.me/${toWhatsAppNumber(clientPhone)}?text=${msg}`);
   };
 
   // Open the record-payment form, pre-filled with the balance.
@@ -322,6 +336,8 @@ export default function InvoiceDetail() {
 
   const remindEmail = async () => {
     if (!invoice.clientEmail) { alert('No client email on this invoice.'); return; }
+    // The reminder carries the invoice PDF.
+    if (!(await unlock('email'))) return;
     setSending(true);
     try {
       const doc2 = await buildPDF();
@@ -341,6 +357,7 @@ export default function InvoiceDetail() {
           date: invoice.date,
           pdfBase64: base64,
           docType: 'reminder',
+          doc: docMeta(),
         }),
       });
       if (res.ok) {

@@ -6,12 +6,13 @@ import { GST_RATES, GST_STATES, amountInWords, stateByCode } from "../../lib/gst
 import { formatDate, round2, todayISO } from "../../lib/payments";
 import { GSTIN_RE, normalizeGSTIN, validateGSTIN, validateHSN } from "../../lib/validators";
 import { INVOICE_FROM_DRAFT_HREF, saveInvoiceHandoff } from "../../lib/invoice-handoff";
+import { openWhatsApp, readPayDraft, savePayDraft, unlockDoc, type DocAction } from "../../lib/doc-pay";
+import PreviewMark from "../components/PreviewMark";
 
 /**
- * Free GST Invoice Generator (client-side only, no DB).
- * Anonymous visitors create, download and share invoices for free with no
- * login; the 5-invoices/month limit applies to accounts only. Nothing is
- * gated. "Save this invoice" keeps what was typed (lib/invoice-handoff) and
+ * GST Invoice Generator. Anyone can fill in and preview an invoice; downloading
+ * or sharing it goes through the pay step (lib/doc-pay), with no login needed.
+ * "Save this invoice" keeps what was typed (lib/invoice-handoff) and
  * opens it in the account's invoice editor after signup, so the first saved
  * invoice is the one they just made. FunnelTracker's generic save prompt is
  * suppressed on this page for that reason.
@@ -46,6 +47,19 @@ export default function InvoiceGenerator() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMeta((m) => (m.date ? m : { ...m, date: todayISO() }));
+  }, []);
+
+  // Paying can reload the page on a phone: bring back what was typed.
+  useEffect(() => {
+    const d = readPayDraft<{ from: typeof from; to: typeof to; meta: typeof meta; items: Item[] }>("invoice");
+    if (!d) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setFrom(d.from);
+    setTo(d.to);
+    setMeta(d.meta);
+    setItems(d.items);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    idRef.current = Math.max(0, ...d.items.map((it) => it.id)) + 1;
   }, []);
 
   const lines = useMemo(() => items.filter((it) => it.desc.trim() || Number(it.rate)), [items]);
@@ -254,7 +268,7 @@ export default function InvoiceGenerator() {
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
       doc.setPage(p);
-      const foot = "Made with Paavti  |  Free GST invoice generator at paavti.com";
+      const foot = "Made with Paavti  |  GST invoice generator at paavti.com";
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(150, 154, 165);
@@ -273,10 +287,20 @@ export default function InvoiceGenerator() {
     has_client_gstin: !!to.gstin.trim(),
   });
 
+  function unlock(action: DocAction) {
+    savePayDraft("invoice", { from, to, meta, items });
+    return unlockDoc(
+      { type: "invoice", number: meta.number, seller: from.name, party: to.name, date: meta.date, total },
+      action,
+      SOURCE,
+    );
+  }
+
   async function downloadPdf() {
     if (!check()) return;
     setBusy(true);
     try {
+      if (!(await unlock("download"))) return;
       (await buildPdf()).save(fileName);
       setDone("download");
       posthog.capture("invoice_pdf_downloaded", eventProps());
@@ -286,7 +310,7 @@ export default function InvoiceGenerator() {
   }
 
   async function shareInvoice() {
-    if (!check()) return;
+    if (!check() || !(await unlock("share"))) return;
     const probe = new File([""], fileName, { type: "application/pdf" });
     if (navigator.canShare?.({ files: [probe] })) {
       setBusy(true);
@@ -308,9 +332,9 @@ export default function InvoiceGenerator() {
       ...lines.map((it) => `• ${it.desc.trim()}: ${rs(lineAmount(it))} + ${it.gst}% GST`),
       `*Total: ${rs(total)}*`,
       from.upi.trim() ? `Pay by UPI: ${from.upi.trim()}` : "",
-      `\nMade with Paavti, free GST invoice generator: ${PAGE_URL}`,
+      `\nMade with Paavti: ${PAGE_URL}`,
     ].filter(Boolean);
-    window.open(`https://wa.me/?text=${encodeURIComponent(message.join("\n"))}`, "_blank", "noopener");
+    openWhatsApp(`https://wa.me/?text=${encodeURIComponent(message.join("\n"))}`);
     setDone("share");
     posthog.capture("invoice_shared", { ...eventProps(), via: "whatsapp_text" });
   }
@@ -485,7 +509,8 @@ export default function InvoiceGenerator() {
 
       {/* ---------- LIVE PREVIEW ---------- */}
       <div className="min-w-0">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+          <PreviewMark />
           <div className="flex items-start justify-between gap-4 bg-[#0f1f5c] px-5 py-4 text-white">
             <div className="min-w-0 break-words">
               <div className="text-xl font-bold">{from.name || "Your business name"}</div>
@@ -559,7 +584,7 @@ export default function InvoiceGenerator() {
         <div className="mt-4 flex flex-wrap gap-2.5">
           <button type="button" onClick={downloadPdf} disabled={busy}
             className="rounded-lg bg-[#2563eb] px-5 py-2.5 font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
-            {busy ? "Preparing…" : "⬇ Download PDF (free)"}
+            {busy ? "Preparing…" : "⬇ Download PDF"}
           </button>
           <button type="button" onClick={shareInvoice} disabled={busy}
             className="rounded-lg border-[1.5px] border-[#15803d] bg-white px-5 py-2.5 font-semibold text-[#15803d] hover:bg-green-50 disabled:opacity-60">
@@ -572,16 +597,16 @@ export default function InvoiceGenerator() {
           </div>
         ) : null}
         <p className="mt-2 text-[12.5px] text-slate-500">
-          Free and unlimited, no login needed. The PDF is made in your browser.
+          ₹10 for this invoice, or 20 downloads for ₹100. Pay by UPI, no login needed.
         </p>
 
         <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4" role="status">
           <p className="font-semibold text-[#0f1f5c]">
-            {done ? "Invoice ready. Want to know when it's paid?" : "Keep this invoice in a free account"}
+            {done ? "Invoice ready. Want to know when it's paid?" : "Keep this invoice in your account"}
           </p>
           <p className="mt-1 text-[13px] text-slate-600">
             We&apos;ll carry over what you&apos;ve typed. Paavti numbers your invoices, tracks who has paid and
-            prepares your GSTR-1 figures. 5 invoices a month are free.
+            prepares your GSTR-1 figures. Saving costs nothing.
           </p>
           <button type="button" onClick={() => saveToAccount(done ? `after_${done}` : "save_invoice")}
             className="mt-3 rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">

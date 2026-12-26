@@ -10,6 +10,11 @@
 
 export type Billing = 'monthly' | 'yearly' | 'lifetime' | string;
 
+// Price of a plan in paise, or undefined for anything that isn't a plan.
+export function planAmount(billing: unknown): number | undefined {
+  return new Map<unknown, number>([['monthly', 29900], ['yearly', 249900], ['lifetime', 599900]]).get(billing);
+}
+
 type TimestampLike = { toDate: () => Date } | Date | string | number | null | undefined;
 
 export function toDate(v: TimestampLike): Date | null {

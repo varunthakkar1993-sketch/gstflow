@@ -214,9 +214,9 @@ export default function Page() {
           </section>
 
           <section className="border-t border-slate-200 py-12 text-slate-700">
-            <h2 className="text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">Other free tools</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">Other tools</h2>
             <p className="mt-3">
-              Paavti has a set of free tools for Indian freelancers and small businesses, all usable without
+              Paavti has more tools for Indian freelancers and small businesses, all usable without
               an account:
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
@@ -233,11 +233,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Billing a GST-registered client?</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a compliant GST invoice with your client&apos;s GSTIN and the right tax split, free and in
+              Create a compliant GST invoice with your client&apos;s GSTIN and the right tax split in
               under a minute.
             </p>
             <a href="/gst-invoice-generator" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Open the free invoice generator
+              Open the invoice generator
             </a>
           </div>
         </div>

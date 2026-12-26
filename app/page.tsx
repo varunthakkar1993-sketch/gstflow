@@ -134,10 +134,10 @@ export default function Home() {
         <div className="nav-links">
           <a href="#features" className="nav-link">Features</a>
           <a href="#how-it-works" className="nav-link">How it works</a>
-          <a href="/tools" className="nav-link">Free tools</a>
+          <a href="/tools" className="nav-link">Tools</a>
           <a href="/pricing" className="nav-link">Pricing</a>
           <a href="/login" className="nav-link">Login</a>
-          <a href="/signup" className="nav-cta">Start Free</a>
+          <a href="/signup" className="nav-cta">Sign up</a>
         </div>
       </nav>
 
@@ -145,25 +145,25 @@ export default function Home() {
         <div>
           <div className="hero-badge">
             <div className="trust-dot" />
-            Free for Indian freelancers & small businesses
+            For Indian shops, freelancers & small businesses
           </div>
           <h1 className="hero-title">
             UPI receipts and quotations, <span>ready in seconds.</span>
           </h1>
           <p className="hero-sub">
-            Make a quotation free with no login, or a payment receipt with a free account. The same account gives you GST invoices, proper numbering and reports ready for filing.
+            Fill it in, see it on screen, and pay ₹10 only when you want the PDF. No login needed. An account adds saved invoices, proper numbering and reports ready for filing.
           </p>
           <div className="hero-actions">
             <a href="/payment-receipt-generator" className="btn-hero-primary">Make a Payment Receipt →</a>
             <a href="/quotation-generator" className="btn-hero-secondary">Make a Quotation</a>
           </div>
           <p className="mt-3 text-sm text-slate-500">
-            Billing a client? Try the <a href="/gst-invoice-generator" className="underline">free GST invoice generator</a>. Need a cash, bank or sales receipt? Use the <a href="/receipt-generator" className="underline">online receipt generator</a>.
+            Billing a client? Try the <a href="/gst-invoice-generator" className="underline">GST invoice generator</a>. Need a cash, bank or sales receipt? Use the <a href="/receipt-generator" className="underline">online receipt generator</a>.
           </p>
           <div className="hero-trust">
-            <div className="trust-item"><div className="trust-dot" /> Free to start</div>
+            <div className="trust-item"><div className="trust-dot" /> See it before you pay</div>
             <div className="trust-item"><div className="trust-dot" /> GST compliant</div>
-            <div className="trust-item"><div className="trust-dot" /> Free plan available</div>
+            <div className="trust-item"><div className="trust-dot" /> Pay by UPI</div>
           </div>
         </div>
 
@@ -213,7 +213,7 @@ export default function Home() {
           <div className="stat-item"><div className="stat-num">1.4 Cr+</div><div className="stat-label">GST registered businesses in India</div></div>
           <div className="stat-item"><div className="stat-num">60 sec</div><div className="stat-label">Average invoice creation time</div></div>
           <div className="stat-item"><div className="stat-num">100%</div><div className="stat-label">GST compliant invoices</div></div>
-          <div className="stat-item"><div className="stat-num">Free</div><div className="stat-label">No hidden charges</div></div>
+          <div className="stat-item"><div className="stat-num">₹10</div><div className="stat-label">Per PDF, no hidden charges</div></div>
         </div>
       </div>
 
@@ -295,10 +295,10 @@ export default function Home() {
 
       <section className="cta-section">
         <div className="cta-box">
-          <h2 className="cta-title">Run your business smarter, for free</h2>
+          <h2 className="cta-title">Run your business smarter</h2>
           <p className="cta-sub">Invoices, quotes, expense tracking and client management. Everything your business needs.</p>
-          <a href="/signup" className="btn-cta">Get Started Free →</a>
-          <div className="cta-note">No credit card required · Free to get started</div>
+          <a href="/signup" className="btn-cta">Create your account →</a>
+          <div className="cta-note">Saving is free · ₹10 per PDF, or 20 for ₹100</div>
         </div>
       </section>
 

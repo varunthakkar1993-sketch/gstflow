@@ -1,6 +1,7 @@
 import Razorpay from 'razorpay';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPostHogClient } from '@/lib/posthog-server';
+import { planAmount } from '@/lib/subscription';
 
 export async function POST(req: NextRequest) {
   const razorpay = new Razorpay({
@@ -9,13 +10,7 @@ export async function POST(req: NextRequest) {
   });
   try {
     const { plan, billing } = await req.json();
-    const amounts: Record<string, number> = {
-      'pro-monthly': 29900,
-      'pro-yearly': 249900,
-      'lifetime': 599900,
-    };
-    const key = billing === 'lifetime' ? 'lifetime' : `pro-${billing}`;
-    const amount = amounts[key];
+    const amount = planAmount(billing);
     if (!amount) {
       return NextResponse.json({ error: 'Invalid plan' }, { status: 400 });
     }

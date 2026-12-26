@@ -9,9 +9,9 @@ import SiteFooter from "../components/SiteFooter";
  */
 
 export const metadata: Metadata = {
-  title: "GST Invoice Format: Rules, Mandatory Fields & Free Example | Paavti",
+  title: "GST Invoice Format: Rules, Mandatory Fields & Example | Paavti",
   description:
-    "The correct GST invoice format under Indian law. See every mandatory field under Rule 46, a clean example invoice, HSN code rules, and make your own free.",
+    "The correct GST invoice format under Indian law. See every mandatory field under Rule 46, a clean example invoice, HSN code rules, and make your own.",
   keywords: [
     "gst invoice format",
     "invoice format",
@@ -21,9 +21,9 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: "https://paavti.com/gst-invoice-format" },
   openGraph: {
-    title: "GST Invoice Format: Rules, Mandatory Fields & Free Example | Paavti",
+    title: "GST Invoice Format: Rules, Mandatory Fields & Example | Paavti",
     description:
-      "Every mandatory field on a GST invoice under Rule 46, with a clean example. Make yours free in under a minute.",
+      "Every mandatory field on a GST invoice under Rule 46, with a clean example. Make yours in under a minute.",
     url: "https://paavti.com/gst-invoice-format",
     siteName: "Paavti",
     locale: "en_IN",
@@ -60,8 +60,8 @@ const faqs = [
     a: "If your annual turnover is above ₹5 crore you need a 6-digit HSN code. Up to ₹5 crore, a 4-digit code is required on B2B invoices and is generally optional for B2C. Getting the HSN right matters because it decides the GST rate.",
   },
   {
-    q: "Can I make a GST invoice for free?",
-    a: "Yes. You can create a fully compliant GST invoice for free using Paavti's invoice generator, with all the mandatory fields already built in. There is no watermark and no signup needed to start.",
+    q: "Can I make a GST invoice online?",
+    a: "Yes. Paavti's invoice generator has all the mandatory fields built in. Filling it in and previewing costs nothing, the PDF is ₹10, and you do not need to sign up.",
   },
   {
     q: "How many copies of a GST invoice are needed?",
@@ -82,7 +82,7 @@ export default function Page() {
   const articleSchema = {
     "@context": "https://schema.org",
     "@type": "Article",
-    headline: "GST Invoice Format: Rules, Mandatory Fields & Free Example",
+    headline: "GST Invoice Format: Rules, Mandatory Fields & Example",
     author: { "@type": "Organization", name: "Paavti" },
     publisher: { "@type": "Organization", name: "Paavti" },
     mainEntityOfPage: "https://paavti.com/gst-invoice-format",
@@ -105,13 +105,13 @@ export default function Page() {
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Every field a GST invoice must carry under Indian law, laid out with a clean example.
-              When you are ready, make your own compliant invoice free in under a minute.
+              When you are ready, make your own compliant invoice in under a minute.
             </p>
             <a
               href="/gst-invoice-generator"
               className="mt-6 inline-block rounded-lg bg-[#2563eb] px-5 py-3 text-base font-semibold text-white hover:bg-[#1d4ed8]"
             >
-              Make a GST invoice free
+              Make a GST invoice
             </a>
           </div>
         </section>
@@ -127,7 +127,7 @@ export default function Page() {
             </p>
             <p className="mt-3">
               The fields below are set out in Rule 46 of the CGST Rules. You do not have to memorise
-              them: the example further down shows exactly how they fit together, and the free generator
+              them: the example further down shows exactly how they fit together, and the generator
               fills them in for you.
             </p>
           </section>
@@ -237,7 +237,7 @@ export default function Page() {
               This is an intra-state example within Maharashtra, so GST splits into CGST and SGST. For a
               sale to another state you would show IGST instead. The
               {" "}
-              <a href="/gst-invoice-generator" className="font-semibold text-[#2563eb] hover:underline">free generator</a>
+              <a href="/gst-invoice-generator" className="font-semibold text-[#2563eb] hover:underline">GST invoice generator</a>
               {" "}
               handles both automatically.
             </p>
@@ -255,7 +255,7 @@ export default function Page() {
             </p>
             <p className="mt-3">
               A quotation is different again: it is sent before the sale, has no prescribed format and
-              cannot be used to claim input tax credit. You can make one with the free{" "}
+              cannot be used to claim input tax credit. You can make one with the{" "}
               <a className="text-[#2563eb] underline" href="/quotation-generator">quotation generator</a>.
             </p>
 
@@ -288,11 +288,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Skip the template, make it now</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a fully compliant GST invoice with every mandatory field built in. Free, no
-              watermark, no signup to start.
+              Create a fully compliant GST invoice with every mandatory field built in. No signup
+              needed, ₹10 per PDF.
             </p>
             <a href="/gst-invoice-generator" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Open the free invoice generator
+              Open the invoice generator
             </a>
           </div>
         </div>
