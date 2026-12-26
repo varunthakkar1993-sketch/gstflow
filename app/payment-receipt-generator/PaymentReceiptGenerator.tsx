@@ -7,13 +7,18 @@ import { auth } from "../../lib/firebase";
 import { BRAND_LINE } from "../../lib/branding";
 import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../../lib/receipt-handoff";
 import { todayISO } from "../../lib/payments";
+import { readPayDraft, savePayDraft, unlockDoc } from "../../lib/doc-pay";
+import PreviewMark from "../components/PreviewMark";
 import QuickInvoiceOffer from "./QuickInvoiceOffer";
 
 /**
- * Free Payment Receipt Generator (client-side only, no DB).
- * Anyone can fill in and preview a receipt. Downloading or sharing the PDF
- * needs a free account: the draft is kept in localStorage, the visitor signs
- * up (or logs in) and comes back to ?resume=1 with the receipt restored.
+ * Payment Receipt Generator. Anyone can fill in and preview a receipt.
+ * Downloading or sharing the PDF then depends on the page:
+ * - paid (the general receipt pages): it goes through the pay step, no account needed.
+ * - not paid (the GPay, PhonePe and Paytm pages): it needs an account and is not
+ *   charged, so that Paavti never takes money for something that could be passed
+ *   off as a payment app's proof. The draft is kept in localStorage and the
+ *   visitor comes back to ?resume=1 with the receipt restored.
  * Every receipt carries a "for genuine payments only" notice and the
  * Paavti credit line.
  * Uses your existing `jspdf` (dynamically imported).
@@ -89,7 +94,8 @@ function inWords(num: number): string {
 export default function PaymentReceiptGenerator({
   defaultMode = "UPI",
   source = "payment_receipt_generator",
-}: { defaultMode?: string; source?: string } = {}) {
+  paid = true,
+}: { defaultMode?: string; source?: string; paid?: boolean } = {}) {
   const [from, setFrom] = useState({ name: SAMPLE.name, gstin: SAMPLE.gstin });
   const [payer, setPayer] = useState(SAMPLE.payer);
   const [meta, setMeta] = useState({ number: "RCP-2026-014", date: "" });
@@ -125,13 +131,15 @@ export default function PaymentReceiptGenerator({
     } catch {
       setCanShareFiles(false);
     }
-    if (url.searchParams.get("resume") !== "1") return;
-    url.searchParams.delete("resume");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    const resume = url.searchParams.get("resume") === "1";
+    if (resume) {
+      url.searchParams.delete("resume");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } else if (!paid) return;
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw) as Draft;
+      const d = resume
+        ? (JSON.parse(localStorage.getItem(DRAFT_KEY) || "null") as Draft | null)
+        : readPayDraft<Draft>(source);
       if (!d || Date.now() - (d.savedAt || 0) > DRAFT_MAX_AGE_MS) return;
       /* eslint-disable react-hooks/set-state-in-effect */
       setFrom(d.from);
@@ -142,18 +150,22 @@ export default function PaymentReceiptGenerator({
       setReference(d.reference || "");
       setAgainst(d.against);
       setNotes(d.notes);
-      setResumed(true);
+      setResumed(resume);
       /* eslint-enable react-hooks/set-state-in-effect */
-      posthog.capture("receipt_draft_resumed", { source });
+      if (resume) posthog.capture("receipt_draft_resumed", { source });
     } catch {
       // Storage blocked or bad JSON: start from the defaults.
     }
-  }, [source]);
+  }, [source, paid]);
 
   const words = inWords(amount || 0);
 
   function saveDraft() {
     const d: Draft = { from, payer, meta, amount, mode, reference, against, notes, savedAt: Date.now() };
+    if (paid) {
+      savePayDraft(source, d);
+      return;
+    }
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch {
@@ -319,9 +331,17 @@ export default function PaymentReceiptGenerator({
     }
   }
 
-  // Preview is free; saving or sending the PDF needs a free account.
-  function requestAction(action: "download" | "share") {
-    if (user) {
+  async function requestAction(action: "download" | "share") {
+    if (paid) {
+      saveDraft();
+      const ok = await unlockDoc(
+        { type: "receipt", number: meta.number, seller: from.name, party: payer, date: meta.date, total: amount || 0 },
+        action,
+        source,
+      );
+      if (!ok) return;
+    }
+    if (paid || user) {
       if (action === "download") doDownload();
       else doShare();
       return;
@@ -334,7 +354,7 @@ export default function PaymentReceiptGenerator({
   const field =
     "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
   const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
-  const checking = user === undefined;
+  const checking = !paid && user === undefined;
 
   return (
     <div className="my-8 grid gap-6 lg:grid-cols-2">
@@ -389,7 +409,8 @@ export default function PaymentReceiptGenerator({
             You&apos;re signed in and your receipt is restored. Download or share it below.
           </div>
         ) : null}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 text-[13px]">
+          {paid ? <PreviewMark /> : null}
           <div className="flex items-start justify-between bg-[#0f1f5c] px-5 py-4 text-white">
             <div>
               <h4 className="text-xl font-bold">{from.name || "Your Business"}</h4>
@@ -462,15 +483,17 @@ export default function PaymentReceiptGenerator({
           </button>
         </div>
         <p className="mt-2 text-[12.5px] text-slate-500">
-          {user
-            ? "Free and unlimited on your account."
-            : "Preview is free. Downloading and sharing need a free account, which takes 30 seconds. No card needed."}
+          {paid
+            ? "₹10 for this receipt, or 20 downloads for ₹100. Pay by UPI, no account needed."
+            : user
+              ? "No charge for receipts on this page."
+              : "Downloading and sharing need an account, which takes 30 seconds. No charge for receipts on this page."}
         </p>
 
         {gate && !user ? (
-          <div className="mt-4 rounded-xl border-[1.5px] border-[#2563eb] bg-[#eff4ff] p-4" role="dialog" aria-label="Create a free account to download">
+          <div className="mt-4 rounded-xl border-[1.5px] border-[#2563eb] bg-[#eff4ff] p-4" role="dialog" aria-label="Create an account to download">
             <p className="text-sm font-bold text-[#0f1f5c]">
-              Your receipt is ready. Create a free account to {gate === "share" ? "share" : "download"} it.
+              Your receipt is ready. Create an account to {gate === "share" ? "share" : "download"} it.
             </p>
             <p className="mt-1 text-[13px] text-slate-600">
               We&apos;ve kept everything you typed. After signing up you come straight back here with the receipt
@@ -479,7 +502,7 @@ export default function PaymentReceiptGenerator({
             <div className="mt-3 flex flex-wrap items-center gap-2.5">
               <a href={authHref("/signup")} onClick={() => posthog.capture("signup_cta_clicked", { source, cta: "download_gate" })}
                 className="inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
-                Create free account →
+                Create account →
               </a>
               <a href={authHref("/login")} onClick={() => posthog.capture("login_cta_clicked", { source, cta: "download_gate" })}
                 className="text-sm font-semibold text-[#2563eb] hover:underline">

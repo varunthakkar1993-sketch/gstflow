@@ -5,7 +5,7 @@ import posthog from "posthog-js";
 
 /**
  * FunnelTracker — one globally-mounted component that instruments the whole
- * free-tool → signup → activation funnel, and shows the save-to-account prompt.
+ * tool → signup → activation funnel, and shows the save-to-account prompt.
  *
  * It is deliberately generic rather than wired into each tool, so adding a new
  * tool page means adding one line to TOOLS below and nothing else.
@@ -13,7 +13,9 @@ import posthog from "posthog-js";
  * Events emitted:
  *   tool_viewed          — landed on a tool page
  *   tool_used            — first real interaction with the tool (once per view)
- *   tool_downloaded      — clicked any "Download…" control on a tool page
+ *   tool_downloaded      — clicked any "Download…" control on a tool page. On paid
+ *                          tools that opens the pay step; it is not a finished
+ *                          download (see DocPaywall for those events)
  *   save_prompt_shown    — the account prompt appeared
  *   save_prompt_clicked  — they clicked through to signup
  *   save_prompt_dismissed
@@ -38,46 +40,44 @@ const TOOLS: Record<string, string> = {
   "/tools": "tools_index",
 };
 
-// Tools whose page already handles signup at the download step (the receipt
-// tool gates Download/Share behind a free account; the quotation and invoice
-// tools show an inline account card after Download/Share). The generic prompt would
-// cover that box, so it is never shown on these pages.
-const SELF_GATED_TOOLS = new Set(["payment_receipt", "quotation", "gst_invoice"]);
+// Tools with a pay or signup step of their own at the download. The generic
+// prompt would cover it, so it is never shown on these pages.
+const SELF_GATED_TOOLS = new Set(["payment_receipt", "quotation", "gst_invoice", "rent_receipt"]);
 
 type Prompt = { title: string; body: string; cta: string };
 
 const PROMPTS: Record<string, Prompt> = {
   payment_receipt: {
     title: "Keep your receipts in one numbered series",
-    body: "A free account numbers every receipt for you and matches it to the invoice it settles — so you can always prove what is still outstanding.",
-    cta: "Create a free account",
+    body: "An account numbers every receipt for you and matches it to the invoice it settles — so you can always prove what is still outstanding.",
+    cta: "Create an account",
   },
   quotation: {
     title: "Turn this quote into an invoice later",
-    body: "A free account saves your clients and converts an accepted quotation into a GST invoice in one click, without retyping anything.",
-    cta: "Create a free account",
+    body: "An account saves your clients and converts an accepted quotation into a GST invoice in one click, without retyping anything.",
+    cta: "Create an account",
   },
   gstin_validator: {
     title: "Checking suppliers regularly?",
-    body: "A free account saves your client list with their GSTINs, so the right number is already filled in every time you bill them.",
-    cta: "Create a free account",
+    body: "An account saves your client list with their GSTINs, so the right number is already filled in every time you bill them.",
+    cta: "Create an account",
   },
   gst_invoice: {
     title: "Keep this invoice, and the next one",
-    body: "A free account saves your invoices, tracks which are paid, and builds your GSTR-1 from them at filing time.",
-    cta: "Create a free account",
+    body: "An account saves your invoices, tracks which are paid, and builds your GSTR-1 from them at filing time.",
+    cta: "Create an account",
   },
   rent_receipt: {
     title: "Need these again next year?",
-    body: "A free account keeps your receipts so you can regenerate a full year in seconds instead of starting over.",
-    cta: "Create a free account",
+    body: "An account keeps your receipts so you can regenerate a full year in seconds instead of starting over.",
+    cta: "Create an account",
   },
 };
 
 const DEFAULT_PROMPT: Prompt = {
   title: "Keep your documents in one place",
-  body: "A free Paavti account saves everything you create here, tracks what is paid, and builds your GST returns from it.",
-  cta: "Create a free account",
+  body: "A Paavti account saves everything you create here, tracks what is paid, and builds your GST returns from it.",
+  cta: "Create an account",
 };
 
 function isSignedIn(): boolean {

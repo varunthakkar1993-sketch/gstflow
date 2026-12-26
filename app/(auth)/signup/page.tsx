@@ -15,8 +15,8 @@ export default function Signup() {
     // Read the query string after mount so server and client HTML match.
     /* eslint-disable react-hooks/set-state-in-effect */
     setSwitchHref(authSwitchHref('/login'));
-    if (getNextPath('').includes('receipt-generator')) setSub('Free account, takes 30 seconds. Your receipt is saved and ready to download.');
-    if (getNextPath('').includes('from_invoice')) setSub('Free account, takes 30 seconds. The invoice you typed is waiting inside.');
+    if (getNextPath('').includes('receipt-generator')) setSub('Takes 30 seconds. Your receipt is saved and ready to download.');
+    if (getNextPath('').includes('from_invoice')) setSub('Takes 30 seconds. The invoice you typed is waiting inside.');
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
   const handleSignup = async (e: React.FormEvent) => {
@@ -103,7 +103,7 @@ export default function Signup() {
           </div>
           {error && <div className="auth-error">{error}</div>}
           <button type="submit" disabled={loading} className="auth-btn">
-            {loading ? 'Creating account...' : 'Get Started Free'}
+            {loading ? 'Creating account...' : 'Create account'}
           </button>
         </form>
         <div className="auth-divider">or</div>

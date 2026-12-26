@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../../lib/firebase';
 import { isProUser, drawBrandFooter } from '../../lib/branding';
-import { collection, addDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, serverTimestamp, doc, getDoc, query, where, getCountFromServer } from 'firebase/firestore';
 import jsPDF from 'jspdf';
 import posthog from 'posthog-js';
 import { validateEmail, validateGSTIN, normalizeGSTIN } from '../../lib/validators';
 import { todayISO } from '../../lib/payments';
+import { openWhatsApp, unlockDoc, type DocAction } from '../../lib/doc-pay';
 
 type Item = { description: string; amount: string };
 
@@ -167,6 +168,12 @@ export default function QuoteEditor() {
     return doc2;
   };
 
+  const docMeta = (id: string) => ({
+    type: 'quotation' as const, id, number: quoteData.quoteNumber, seller: profile?.businessName || '',
+    party: quoteData.clientName, date: quoteData.date, total,
+  });
+  const unlock = (id: string, action: DocAction) => unlockDoc(docMeta(id), action, 'quote_editor');
+
   const generateAndSave = async () => {
     // Validation
     const emailErr = validateEmail(quoteData.clientEmail);
@@ -180,10 +187,9 @@ export default function QuoteEditor() {
     setLoading(true);
     try {
       const doc2 = await buildPDF();
-      doc2.save(`Paavti-${quoteData.quoteNumber}.pdf`);
       const base64 = doc2.output('datauristring').split(',')[1];
       setPdfBase64(base64);
-      const ref = await addDoc(collection(db, 'quotes'), {
+      const payload = {
         userId: user.uid,
         quoteNumber: quoteData.quoteNumber,
         date: quoteData.date,
@@ -195,17 +201,23 @@ export default function QuoteEditor() {
         items: validItems.map(it => ({ description: it.description, amount: parseFloat(it.amount) || 0 })),
         notes: quoteData.notes,
         total,
-        status: 'draft',
-        createdAt: serverTimestamp(),
-      });
-      setSavedId(ref.id);
-      posthog.capture('quote_generated', {
+      };
+      // "Download Again" updates the saved quote instead of adding a copy.
+      let quoteId = savedId;
+      if (quoteId) await updateDoc(doc(db, 'quotes', quoteId), payload);
+      else {
+        quoteId = (await addDoc(collection(db, 'quotes'), { ...payload, status: 'draft', createdAt: serverTimestamp() })).id;
+        setSavedId(quoteId);
+      }
+      posthog.capture(savedId ? 'quote_updated' : 'quote_generated', {
         quote_number: quoteData.quoteNumber,
         total,
         line_items: validItems.length,
         has_client_email: !!quoteData.clientEmail,
       });
       setQuoteSaved(true);
+      // Saved either way. Only the finished PDF is paid for.
+      if (await unlock(quoteId, 'download')) doc2.save(`Paavti-${quoteData.quoteNumber}.pdf`);
     } catch (error) {
       console.error(error);
       posthog.captureException(error);
@@ -217,6 +229,7 @@ export default function QuoteEditor() {
 
   const sendEmail = async () => {
     if (!quoteData.clientEmail) { alert('Please enter client email first.'); return; }
+    if (!(await unlock(savedId, 'email'))) return;
     setSending(true);
     try {
       const idToken = await auth.currentUser?.getIdToken();
@@ -233,6 +246,7 @@ export default function QuoteEditor() {
           date: quoteData.date,
           pdfBase64,
           docType: 'quote',
+          doc: docMeta(savedId),
         }),
       });
       if (res.ok) {
@@ -245,10 +259,11 @@ export default function QuoteEditor() {
     finally { setSending(false); }
   };
 
-  const sendWhatsApp = () => {
+  const sendWhatsApp = async () => {
+    if (!(await unlock(savedId, 'share'))) return;
     const msg = encodeURIComponent(`Hi ${quoteData.clientName}, please find your quote ${quoteData.quoteNumber} for Rs. ${total.toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${quoteData.validUntil}.`);
     posthog.capture('quote_whatsapped', { quote_number: quoteData.quoteNumber, total });
-    window.open(`https://wa.me/?text=${msg}`, '_blank');
+    openWhatsApp(`https://wa.me/?text=${msg}`);
   };
 
   return (
@@ -525,7 +540,7 @@ export default function QuoteEditor() {
 
                   {!quoteSaved ? (
                     <button onClick={generateAndSave} disabled={loading} className="btn-primary">
-                      {loading ? 'Generating…' : '↓ Generate & Download Quote'}
+                      {loading ? 'Generating…' : '↓ Save & Download Quote'}
                     </button>
                   ) : (
                     <>
@@ -533,7 +548,7 @@ export default function QuoteEditor() {
                       <div className="action-btns">
                         <button onClick={generateAndSave} disabled={loading} className="btn-secondary">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                          Download Again
+                          Download PDF
                         </button>
                         <button onClick={sendEmail} disabled={sending} className="btn-email">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>

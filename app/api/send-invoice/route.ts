@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import sgMail from '@sendgrid/mail';
 import { getPostHogClient } from '@/lib/posthog-server';
 import { verifyAuth, rateLimit } from '@/lib/verify-auth';
+import { getCaller, parseDoc, unlock } from '@/lib/doc-wallet';
 
 sgMail.setApiKey(process.env.SENDGRID_API_KEY!);
 
@@ -17,9 +18,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429 });
     }
 
-    const { to, subject, invoiceNumber, clientName, businessName, total, date, pdfBase64, docType } = await req.json();
+    const { to, subject, invoiceNumber, clientName, businessName, total, date, pdfBase64, docType, doc } = await req.json();
 
     const type = docType || 'invoice';
+    // The email carries the finished PDF, so it needs the same payment as a
+    // download. Credit notes correct an invoice already issued and are not charged.
+    if (type !== 'creditnote') {
+      const meta = parseDoc(doc);
+      if (!meta || !(await unlock(await getCaller(req), meta, false)).unlocked) {
+        return NextResponse.json({ error: 'Pay for this document first.' }, { status: 402 });
+      }
+    }
     const isReminder = type === 'reminder';
     const label = type === 'receipt' ? 'Receipt'
       : type === 'quote' ? 'Quote'

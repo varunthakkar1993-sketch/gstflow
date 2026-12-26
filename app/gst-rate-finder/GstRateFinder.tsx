@@ -7,7 +7,7 @@ import posthog from "posthog-js";
  * GST Rate / HSN Lookup (client-side only, no DB).
  * Searchable table of common goods & services with their current GST rate
  * (GST 2.0 structure effective 22 Sep 2025: 0 / 5 / 18 / 40, plus 3% for bullion).
- * Rates are indicative; the CTA points users to the free invoice generator.
+ * Rates are indicative; the CTA points users to the invoice generator.
  */
 
 type Row = { name: string; code: string; kind: "HSN" | "SAC"; rate: number; group: string; note?: string };

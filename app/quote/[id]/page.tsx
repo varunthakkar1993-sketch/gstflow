@@ -7,6 +7,7 @@ import { auth, db } from '../../../lib/firebase';
 import { isProUser, drawBrandFooter } from '../../../lib/branding';
 import { doc, getDoc } from 'firebase/firestore';
 import jsPDF from 'jspdf';
+import { openWhatsApp, unlockDoc, type DocAction } from '../../../lib/doc-pay';
 
 export default function QuoteDetail() {
   const params = useParams();
@@ -103,16 +104,26 @@ export default function QuoteDetail() {
     return doc2;
   };
 
+  const unlock = (action: DocAction) => unlockDoc({
+    type: 'quotation', id, number: quote.quoteNumber || '', seller: profile?.businessName || '',
+    party: quote.clientName || '', date: quote.date || '', total: Number(quote.total) || 0,
+  }, action, 'quote_page');
+
   const handleDownload = async () => {
     setDownloading(true);
-    const doc2 = await buildPDF();
-    doc2.save(`Paavti-${quote.quoteNumber}.pdf`);
-    setDownloading(false);
+    try {
+      if (!(await unlock('download'))) return;
+      const doc2 = await buildPDF();
+      doc2.save(`Paavti-${quote.quoteNumber}.pdf`);
+    } finally {
+      setDownloading(false);
+    }
   };
 
-  const handleWhatsApp = () => {
+  const handleWhatsApp = async () => {
+    if (!(await unlock('share'))) return;
     const msg = encodeURIComponent(`Hi ${quote.clientName}, please find your quote ${quote.quoteNumber} for Rs. ${(quote.total || 0).toLocaleString('en-IN')} from ${profile?.businessName || 'Paavti'}. Valid until ${quote.validUntil}.`);
-    window.open(`https://wa.me/?text=${msg}`, '_blank');
+    openWhatsApp(`https://wa.me/?text=${msg}`);
   };
 
   if (loading) return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f4ff' }}><div style={{ width: 40, height: 40, border: '3px solid #7c3aed', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} /><style>{`@keyframes spin { to { transform: rotate(360deg); } }

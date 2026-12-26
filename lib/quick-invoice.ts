@@ -1,8 +1,8 @@
 // One-tap invoice for a payment someone just made a receipt for: saves the
-// invoice to their account, already marked paid, and downloads the PDF,
-// without a trip through the blank invoice editor.
+// invoice to their account, already marked paid, and offers the PDF, without a
+// trip through the blank invoice editor.
 
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
 import { isProUser } from './branding';
@@ -10,7 +10,7 @@ import { buildInvoicePdf } from './invoice-pdf';
 import { round2 } from './payments';
 import { beforeGst, validGstin } from './receipt-handoff';
 import { nextInvoiceNumber } from './invoice-number';
-import { createInvoiceDoc } from './invoice-limit';
+import { unlockDoc } from './doc-pay';
 
 export type QuickInvoiceInput = {
   payer: string;
@@ -68,7 +68,7 @@ export async function createInvoiceFromReceipt(user: User, r: QuickInvoiceInput)
     isPro,
   );
 
-  const id = await createInvoiceDoc(user.uid, {
+  const { id } = await addDoc(collection(db, 'invoices'), {
     userId: user.uid,
     invoiceNumber,
     date: r.date,
@@ -111,6 +111,14 @@ export async function createInvoiceFromReceipt(user: User, r: QuickInvoiceInput)
     }
   }
 
-  pdf.save(`Paavti-${invoiceNumber}.pdf`);
-  return { id, invoiceNumber, total, isFirst: count === 0 };
+  // Called by the offer once the invoice is on screen as saved. Resolves to
+  // false if they closed the pay step.
+  const download = async () => {
+    const ok = await unlockDoc({
+      type: 'invoice', id, number: invoiceNumber, seller: profile.businessName || '', party: r.payer, date: r.date, total,
+    }, 'download', 'quick_invoice');
+    if (ok) pdf.save(`Paavti-${invoiceNumber}.pdf`);
+    return ok;
+  };
+  return { id, invoiceNumber, total, isFirst: count === 0, download };
 }

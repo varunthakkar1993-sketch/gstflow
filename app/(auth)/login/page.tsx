@@ -147,7 +147,7 @@ export default function Login() {
           Continue with Google
         </button>
         <p className="auth-footer">
-          Don&apos;t have an account? <a href={switchHref}>Sign up free</a>
+          Don&apos;t have an account? <a href={switchHref}>Sign up</a>
         </p>
         <div className="auth-trust">
           <div className="auth-trust-item"><div className="auth-trust-dot"></div> No credit card required</div>

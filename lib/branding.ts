@@ -1,5 +1,5 @@
 // PDF footer branding.
-// Free plans carry a small "Made with Paavti" credit on generated documents.
+// Documents paid for one at a time carry a small "Made with Paavti" credit on generated documents.
 // Pro, yearly and lifetime plans get a clean document with no Paavti mark.
 //
 // The credit is deliberately small and centred rather than a diagonal

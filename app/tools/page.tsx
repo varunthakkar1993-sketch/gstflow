@@ -3,18 +3,18 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 
 /**
- * /tools: hub linking every Paavti free tool. Pure Server Component.
+ * /tools: hub linking every Paavti tool. Pure Server Component.
  * ItemList JSON-LD + internal links spread ranking strength across all tool pages.
  */
 
 export const metadata: Metadata = {
-  title: "Free GST & Invoicing Tools for India | Paavti",
+  title: "GST & Invoicing Tools for India | Paavti",
   description:
-    "Free tools for Indian freelancers and small businesses: GST invoices, quotations, rent and payment receipts, a GST calculator and rate finder. No signup to start.",
+    "Tools for Indian freelancers and small businesses: GST invoices, quotations, rent and payment receipts, a GST calculator and rate finder. No signup to start.",
   alternates: { canonical: "https://paavti.com/tools" },
   openGraph: {
-    title: "Free GST & Invoicing Tools for India | Paavti",
-    description: "GST invoices, quotations, receipts, a GST calculator and rate finder. All free.",
+    title: "GST & Invoicing Tools for India | Paavti",
+    description: "GST invoices, quotations, receipts, a GST calculator and rate finder.",
     url: "https://paavti.com/tools",
     siteName: "Paavti",
     locale: "en_IN",
@@ -62,7 +62,7 @@ export default function Page() {
   const listSchema = {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: "Paavti Free GST & Invoicing Tools",
+    name: "Paavti GST & Invoicing Tools",
     itemListElement: all.map((t, i) => ({
       "@type": "ListItem",
       position: i + 1,
@@ -80,14 +80,14 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-8 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free to use · No signup to start
+              Preview first · No signup to start
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Free GST &amp; invoicing tools
+              GST &amp; invoicing tools
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-500">
               Everything an Indian freelancer or small business needs to bill, get paid and stay GST
-              compliant. Free to use, no signup to start.
+              compliant. Calculators are free. Document PDFs are ₹10 each, or 20 for ₹100.
             </p>
           </div>
         </section>
@@ -113,11 +113,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">One account for all your billing</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a free Paavti account to save clients, track payments and turn any quote into a GST
+              Create a Paavti account to save clients, track payments and turn any quote into a GST
               invoice in one click.
             </p>
             <a href="/signup" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Create your free account
+              Create your account
             </a>
           </div>
         </div>

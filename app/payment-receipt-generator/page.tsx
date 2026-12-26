@@ -5,14 +5,14 @@ import SiteFooter from "../components/SiteFooter";
 import ReceiptAppLinks from "../components/ReceiptAppLinks";
 
 /**
- * /payment-receipt-generator: free payment / money receipt generator.
+ * /payment-receipt-generator: payment / money receipt generator.
  * Server Component (SEO + JSON-LD) wrapping a client-side tool. Client-side only, no DB.
  */
 
 export const metadata: Metadata = {
-  title: "UPI Payment Receipt Generator — Free Online (India) | Paavti",
+  title: "UPI Payment Receipt Generator Online (India) | Paavti",
   description:
-    "Free UPI payment receipt generator. Enter amount, payer and reference, then download a PDF receipt. Works for GPay, PhonePe, Paytm, cash and bank transfer.",
+    "UPI payment receipt generator. Enter amount, payer and reference, then download a PDF receipt. Works for GPay, PhonePe, Paytm, cash and bank transfer. ₹10 per PDF.",
   keywords: [
     "upi payment receipt generator",
     "upi receipt generator",
@@ -28,9 +28,9 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: "https://paavti.com/payment-receipt-generator" },
   openGraph: {
-    title: "Free UPI Payment Receipt Generator Online | Paavti",
+    title: "UPI Payment Receipt Generator Online | Paavti",
     description:
-      "Create a UPI, bank transfer or cash payment receipt in under a minute. Free, with GPay, PhonePe and Paytm versions.",
+      "Create a UPI, bank transfer or cash payment receipt in under a minute, with GPay, PhonePe and Paytm versions.",
     url: "https://paavti.com/payment-receipt-generator",
     siteName: "Paavti",
     locale: "en_IN",
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 const faqs = [
   {
     q: "How do I make a UPI payment receipt?",
-    a: "Enter your business details, the name of the person who paid, the amount, and pick UPI as the payment mode. Add the UPI transaction reference so the payment can be traced later, then preview it. Downloading the PDF needs a free account.",
+    a: "Enter your business details, the name of the person who paid, the amount, and pick UPI as the payment mode. Add the UPI transaction reference so the payment can be traced later, then preview it. Downloading the PDF costs ₹10, paid by UPI, card or net banking.",
   },
   {
     q: "Is a UPI screenshot the same as a payment receipt?",
@@ -60,8 +60,8 @@ const faqs = [
     a: "Your business name and GSTIN if you have one, a unique receipt number and date, the name of the payer, the amount received in figures and words, the payment mode and reference, the invoice it settles, and an authorised signature.",
   },
   {
-    q: "Is this payment receipt generator free?",
-    a: "Yes. Filling in and previewing a receipt is free with no signup. To download or share the PDF you create a free account, which takes about 30 seconds and needs no card. The account also numbers your receipts in one series and tracks which invoices are paid.",
+    q: "How much does a payment receipt cost?",
+    a: "Filling in and previewing a receipt costs nothing. Downloading or sharing the PDF is ₹10, or ₹100 for 20 downloads that also work for invoices and quotations. You can pay by UPI and you do not need an account. Downloading the same receipt again is not charged.",
   },
   {
     q: "Why does every receipt say \"for genuine payments only\"?",
@@ -91,7 +91,7 @@ export default function Page() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: "https://paavti.com/payment-receipt-generator",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    offers: { "@type": "Offer", price: "10", priceCurrency: "INR" },
   };
   const howToSchema = {
     "@context": "https://schema.org",
@@ -116,7 +116,7 @@ export default function Page() {
         <section className="bg-gradient-to-b from-[#eff4ff] to-white">
           <div className="mx-auto max-w-6xl px-5 pt-12 pb-6 text-center">
             <span className="inline-block rounded-full bg-[#e0eaff] px-3.5 py-1.5 text-[13px] font-semibold text-[#1d4ed8]">
-              Free · Preview without signing up
+              ₹10 per PDF · Preview first · No login
             </span>
             <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">
               UPI Payment Receipt Generator
@@ -243,14 +243,14 @@ export default function Page() {
 
         <section className="border-t border-slate-200">
           <div className="mx-auto max-w-3xl px-5 py-12 text-slate-700">
-            <h2 className="text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">Other free tools</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-[#0f1f5c] sm:text-3xl">Other tools</h2>
             <p className="mt-3">
-              Paavti has a set of free tools for Indian freelancers and small businesses, all usable without
+              Paavti has more tools for Indian freelancers and small businesses, all usable without
               an account:
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
               <li><a className="text-[#2563eb] underline" href="/gst-invoice-generator">GST invoice generator</a> — a compliant tax invoice with CGST/SGST/IGST split</li>
-              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Free quotation generator</a> — quotes and estimates with GST and validity, no login</li>
+              <li><a className="text-[#2563eb] underline" href="/quotation-generator">Quotation generator</a> — quotes and estimates with GST and validity, no login</li>
               <li><a className="text-[#2563eb] underline" href="/rent-receipt-generator">Rent receipt generator</a> — HRA-ready rent receipts</li>
               <li><a className="text-[#2563eb] underline" href="/gstin-validator">GSTIN validator</a> — check and decode any GST number, single or bulk</li>
               <li><a className="text-[#2563eb] underline" href="/gst-calculator">GST calculator</a> — add or remove GST from any amount</li>
@@ -262,11 +262,11 @@ export default function Page() {
           <div className="my-9 rounded-2xl bg-[#0f1f5c] px-5 py-11 text-center text-white">
             <h2 className="text-2xl font-bold">Know exactly which invoices are paid</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
-              Create a free account to match every payment to its invoice, keep your receipt numbers in one
+              Create an account to match every payment to its invoice, keep your receipt numbers in one
               unbroken series, and send receipts the moment you are paid.
             </p>
             <a href="/signup?from=payment_receipt" className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Create your free account
+              Create your account
             </a>
           </div>
         </div>

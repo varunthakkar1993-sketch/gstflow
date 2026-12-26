@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import posthog from "posthog-js";
+import { readPayDraft, savePayDraft, unlockDoc } from "../../lib/doc-pay";
+import PreviewMark from "../components/PreviewMark";
 
 /**
- * Free Rent Receipt Generator (client-side only, no DB).
+ * Rent Receipt Generator. Filling in and previewing is open to all; the PDF,
+ * with every month in it, counts as one paid download (lib/doc-pay).
  * Generates one rent receipt per month across a chosen period (for HRA claims),
  * with amount in words and a multi-page PDF download.
  */
@@ -75,9 +78,32 @@ export default function RentReceiptGenerator() {
   const first = months[0];
   const words = rupeesInWords(rent);
 
+  // Paying can reload the page on a phone: bring back what was typed.
+  useEffect(() => {
+    const d = readPayDraft<{ tenant: string; landlord: string; pan: string; rent: number; address: string; mode: string; from: string; to: string }>("rent");
+    if (!d) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setTenant(d.tenant);
+    setLandlord(d.landlord);
+    setPan(d.pan);
+    setRent(d.rent);
+    setAddress(d.address);
+    setMode(d.mode);
+    setFrom(d.from);
+    setTo(d.to);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
   async function downloadPdf() {
     setDownloading(true);
     try {
+      savePayDraft("rent", { tenant, landlord, pan, rent, address, mode, from, to });
+      const ok = await unlockDoc(
+        { type: "receipt", number: `Rent ${from} to ${to}`, seller: landlord, party: tenant, date: from, total: rent * months.length },
+        "download",
+        "rent_receipt_generator",
+      );
+      if (!ok) return;
       const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const W = 595;
@@ -212,7 +238,8 @@ export default function RentReceiptGenerator() {
 
       {/* PREVIEW */}
       <div>
-        <div className="overflow-hidden rounded-2xl border border-slate-200">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200">
+          <PreviewMark />
           <div className="bg-[#0f1f5c] px-5 py-3 text-center text-white">
             <div className="text-lg font-bold tracking-wide">RENT RECEIPT</div>
           </div>
@@ -252,7 +279,7 @@ export default function RentReceiptGenerator() {
           </a>
         </div>
         <p className="mt-2 text-[12.5px] text-slate-500">
-          Free &amp; unlimited. Tip: a landlord&apos;s PAN is required for HRA claims when annual rent exceeds ₹1,00,000.
+          ₹10 for all {months.length} month{months.length === 1 ? "" : "s"} in one PDF. Pay by UPI, no login needed. Tip: a landlord&apos;s PAN is required for HRA claims when annual rent exceeds ₹1,00,000.
         </p>
       </div>
     </div>

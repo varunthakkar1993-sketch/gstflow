@@ -9,7 +9,7 @@ import { INVOICE_FROM_RECEIPT_HREF } from "../../lib/receipt-handoff";
 /**
  * Shown after a signed-in user downloads or shares a receipt: the invoice for
  * the same payment, already filled in, made in one tap. It is saved to their
- * account as paid and the PDF downloads straight away.
+ * account as paid, then the PDF goes through the usual pay step.
  */
 
 const rs = (n: number) =>
@@ -35,24 +35,9 @@ export default function QuickInvoiceOffer(props: {
   // left it off the receipt still gets GST on the invoice (same rule as the editor).
   const [profileGstin, setProfileGstin] = useState("");
   const [gstChecked, setGstChecked] = useState(!!props.sellerGstin);
-  const [limitHit, setLimitHit] = useState(false);
   const sellerGstin = props.sellerGstin || profileGstin;
   // Only a GST-registered seller can charge GST.
   const [gstRate, setGstRate] = useState(props.sellerGstin ? "18" : "0");
-
-  // Over the free limit already: say so now rather than after the tap.
-  useEffect(() => {
-    let live = true;
-    import("../../lib/invoice-limit")
-      .then((m) => m.getInvoiceQuota(user.uid))
-      .then((q) => {
-        if (!live || !q.atLimit) return;
-        setLimitHit(true);
-        posthog.capture("invoice_limit_hit", { source, path: "one_tap_offer" });
-      })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [user.uid, source]);
 
   useEffect(() => {
     if (props.sellerGstin) return;
@@ -70,7 +55,8 @@ export default function QuickInvoiceOffer(props: {
   }, [props.sellerGstin, user.uid]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ id: string; invoiceNumber: string } | null>(null);
+  const [done, setDone] = useState<{ id: string; invoiceNumber: string; download: () => Promise<boolean> } | null>(null);
+  const [downloaded, setDownloaded] = useState(false);
 
   // Bring the offer into view: on phones it lands below the receipt preview.
   const box = useRef<HTMLDivElement>(null);
@@ -114,13 +100,9 @@ export default function QuickInvoiceOffer(props: {
         is_first_invoice: res.isFirst,
         source,
       });
+      // Saved already, so closing the pay step is not a failure.
+      setDownloaded(await res.download());
     } catch (err) {
-      const { isInvoiceLimitError } = await import("../../lib/invoice-limit");
-      if (isInvoiceLimitError(err)) {
-        setLimitHit(true);
-        posthog.capture("invoice_limit_hit", { source, path: "one_tap" });
-        return;
-      }
       posthog.captureException(err);
       setError("Couldn't make the invoice. Try again, or open it in the editor.");
     } finally {
@@ -128,32 +110,20 @@ export default function QuickInvoiceOffer(props: {
     }
   }
 
-  if (limitHit) {
-    return (
-      <div className="mt-4 rounded-xl border border-[#fed7aa] bg-[#fff7ed] p-4">
-        <p className="text-sm font-bold text-[#7c2d12]">You&apos;ve used your 5 free invoices this month</p>
-        <p className="mt-1 text-[13px] text-slate-600">
-          Your receipt is downloaded. Upgrade to Pro for unlimited invoices, or make this invoice next month.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <a href="/pricing" onClick={() => posthog.capture("upgrade_cta_clicked", { source, cta: "invoice_limit_one_tap" })}
-            className="inline-block rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
-            Upgrade to Pro →
-          </a>
-          <a href="/receipt-editor" className="text-sm font-semibold text-[#2563eb] hover:underline">Make another receipt</a>
-        </div>
-      </div>
-    );
-  }
-
   if (done) {
     return (
       <div className="mt-4 rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] p-4">
-        <p className="text-sm font-bold text-[#14532d]">Invoice {done.invoiceNumber} downloaded</p>
+        <p className="text-sm font-bold text-[#14532d]">Invoice {done.invoiceNumber} {downloaded ? "downloaded" : "saved"}</p>
         <p className="mt-1 text-[13px] text-slate-600">
           It&apos;s saved in your account and marked paid, so your books match the receipt.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
+          {downloaded ? null : (
+            <button onClick={async () => setDownloaded(await done.download())}
+              className="rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d4ed8]">
+              Download PDF
+            </button>
+          )}
           <a href={`/invoice/${done.id}`}
             onClick={() => posthog.capture("quick_invoice_viewed", { source })}
             className="inline-block rounded-lg bg-[#16a34a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803d]">
@@ -178,7 +148,7 @@ export default function QuickInvoiceOffer(props: {
       </p>
       <p className="mt-1 text-[13px] text-slate-600">
         We&apos;ve filled it in from your receipt: {rs(amount)} received on {date}
-        {sellerGstin ? ", GST included" : ""}. One tap downloads it and saves it as paid.
+        {sellerGstin ? ", GST included" : ""}. One tap saves it as paid. The PDF is ₹10.
       </p>
 
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -206,7 +176,7 @@ export default function QuickInvoiceOffer(props: {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button onClick={makeInvoice} disabled={busy || !gstChecked}
           className="rounded-lg bg-[#2563eb] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60">
-          {busy ? "Making invoice…" : "⬇ Download invoice"}
+          {busy ? "Making invoice…" : "Make the invoice"}
         </button>
         <a href={INVOICE_FROM_RECEIPT_HREF}
           onClick={() => posthog.capture("invoice_prompt_clicked", { ...track, one_tap: false })}

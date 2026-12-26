@@ -162,11 +162,11 @@ export default function Page() {
             <h2 className="text-2xl font-bold">Need a GST invoice, not just the maths?</h2>
             <p className="mx-auto mt-2 max-w-xl opacity-90">
               Create a GST-compliant invoice with this tax auto-filled, a UPI QR
-              code and instant PDF, free.
+              code and instant PDF.
             </p>
             <a href="/gst-invoice-generator"
               className="mt-5 inline-block rounded-lg bg-white px-5 py-3 text-base font-semibold text-[#2563eb] hover:bg-slate-100">
-              Make a free GST invoice →
+              Make a GST invoice →
             </a>
           </div>
         </div>

@@ -1,4 +1,4 @@
-// Carries an invoice typed into the free GST invoice generator into the invoice
+// Carries an invoice typed into the GST invoice generator into the invoice
 // editor, so it survives signup and becomes the account's first saved invoice.
 //
 // Saved only when the visitor asks to keep the invoice. It lives in localStorage

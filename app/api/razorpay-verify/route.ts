@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import sgMail from '@sendgrid/mail';
 import { getPostHogClient } from '@/lib/posthog-server';
 import { getAdmin, verifyAuth } from '@/lib/verify-auth';
-import { renewedEnd } from '@/lib/subscription';
+import { planAmount, renewedEnd } from '@/lib/subscription';
 
 // Nothing here initialises at module scope on purpose. Next collects page data
 // for every route at build time, so a module-scope admin.initializeApp() or
@@ -53,26 +53,40 @@ export async function POST(req: NextRequest) {
     }
 
     const plan = (order.notes?.plan as string) || 'pro';
-    const billing = (order.notes?.billing as string) || 'monthly';
+    const billing = (order.notes?.billing as string) || '';
+    // Only plan orders buy a plan. A paid ₹10 download order is genuine too, and
+    // must not turn into a month of Pro.
+    if (!planAmount(billing) || Number(order.amount) !== planAmount(billing)) {
+      return NextResponse.json({ error: 'Not a plan payment' }, { status: 400 });
+    }
 
     const subRef = db.collection('subscriptions').doc(userId);
-    const existing = (await subRef.get()).data();
-    // The same order must not extend Pro twice (e.g. a retried verify call).
-    if (existing?.orderId === razorpay_order_id) {
-      return NextResponse.json({ success: true });
-    }
-    // Each payment buys a period; paying while still active extends it.
-    const end = renewedEnd(billing, existing);
-    await subRef.set({
-      plan,
-      billing: existing?.billing === 'lifetime' ? 'lifetime' : billing,
-      amountPaid: order.amount,
-      paymentId: razorpay_payment_id,
-      orderId: razorpay_order_id,
-      activatedAt: new Date().toISOString(),
-      expiresAt: end ? admin.firestore.Timestamp.fromDate(end) : null,
-      status: 'active',
+    const usedRef = db.collection('planPayments').doc(razorpay_order_id);
+    const outcome = await db.runTransaction(async (tx) => {
+      const used = (await tx.get(usedRef)).data();
+      const existing = (await tx.get(subRef)).data();
+      // One order buys one period for one account, however often it is sent.
+      if (used && used.userId !== userId) return 'taken';
+      if (used || existing?.orderId === razorpay_order_id) return 'done';
+      // Each payment buys a period; paying while still active extends it.
+      const end = renewedEnd(billing, existing);
+      tx.set(usedRef, { userId, billing, usedAt: new Date().toISOString() });
+      tx.set(subRef, {
+        plan,
+        billing: existing?.billing === 'lifetime' ? 'lifetime' : billing,
+        amountPaid: order.amount,
+        paymentId: razorpay_payment_id,
+        orderId: razorpay_order_id,
+        activatedAt: new Date().toISOString(),
+        expiresAt: end ? admin.firestore.Timestamp.fromDate(end) : null,
+        status: 'active',
+      });
+      return 'new';
     });
+    if (outcome === 'taken') {
+      return NextResponse.json({ error: 'This payment was already used' }, { status: 400 });
+    }
+    if (outcome === 'done') return NextResponse.json({ success: true });
 
     // Send Pro confirmation email
     try {
