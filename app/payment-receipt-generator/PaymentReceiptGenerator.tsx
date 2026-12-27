@@ -9,6 +9,8 @@ import { INVOICE_FROM_RECEIPT_HREF, saveReceiptHandoff, validGstin } from "../..
 import { formatDate, todayISO } from "../../lib/payments";
 import { readPayDraft, savePayDraft, unlockDoc } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
+import { FIELD, FormErrors, LABEL, MakeAnother, MoreDetails } from "../components/ToolForm";
+import { nextDocNumber, rememberDocNumber } from "../../lib/doc-number";
 import QuickInvoiceOffer from "./QuickInvoiceOffer";
 
 /**
@@ -29,14 +31,7 @@ const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const GENUINE_NOTICE =
   "For genuine payments only. Issued by the recipient to acknowledge money actually received.";
 
-// What the form shows before anyone types. Never carried into an invoice.
-const SAMPLE = {
-  name: "Sharma Traders",
-  gstin: "27ABCDE1234F1Z5",
-  payer: "Verma Enterprises",
-  amount: 25960,
-  notes: "Payment received in full against the above invoice.",
-};
+const FIRST_NUMBER = "RCP-001";
 
 type Draft = {
   from: { name: string; gstin: string };
@@ -96,14 +91,17 @@ export default function PaymentReceiptGenerator({
   source = "payment_receipt_generator",
   paid = true,
 }: { defaultMode?: string; source?: string; paid?: boolean } = {}) {
-  const [from, setFrom] = useState({ name: SAMPLE.name, gstin: SAMPLE.gstin });
-  const [payer, setPayer] = useState(SAMPLE.payer);
-  const [meta, setMeta] = useState({ number: "RCP-2026-014", date: "" });
-  const [amount, setAmount] = useState(SAMPLE.amount);
+  const [from, setFrom] = useState({ name: "", gstin: "" });
+  const [payer, setPayer] = useState("");
+  const [meta, setMeta] = useState({ number: FIRST_NUMBER, date: "" });
+  const [amountText, setAmountText] = useState("");
+  const amount = Number(amountText) || 0;
   const [mode, setMode] = useState(defaultMode);
   const [reference, setReference] = useState("");
-  const [against, setAgainst] = useState("INV-2026-014");
-  const [notes, setNotes] = useState(SAMPLE.notes);
+  const [against, setAgainst] = useState("");
+  const [notes, setNotes] = useState("");
+  const [more, setMore] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "download" | "share">("");
   const [downloaded, setDownloaded] = useState(false);
   // undefined = still checking, null = signed out
@@ -117,7 +115,7 @@ export default function PaymentReceiptGenerator({
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     if (!meta.date) {
-      setMeta((m) => ({ ...m, date: todayISO() }));
+      setMeta((m) => ({ number: m.number === FIRST_NUMBER ? nextDocNumber("receipt", FIRST_NUMBER) : m.number, date: todayISO() }));
     }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [meta.date]);
@@ -145,7 +143,7 @@ export default function PaymentReceiptGenerator({
       setFrom(d.from);
       setPayer(d.payer);
       setMeta(d.meta);
-      setAmount(d.amount);
+      setAmountText(d.amount ? String(d.amount) : "");
       setMode(d.mode);
       setReference(d.reference || "");
       setAgainst(d.against);
@@ -194,7 +192,7 @@ export default function PaymentReceiptGenerator({
     doc.text(from.name || "Your Business", M, 42);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text(`GSTIN: ${from.gstin || "-"}`, M, 60);
+    if (from.gstin.trim()) doc.text(`GSTIN: ${from.gstin.trim()}`, M, 60);
     doc.setFontSize(9);
     doc.text("PAYMENT RECEIPT", W - M, 34, { align: "right" });
     doc.setFont("helvetica", "bold");
@@ -264,21 +262,48 @@ export default function PaymentReceiptGenerator({
     return doc;
   }
 
-  // Real details only: anything still on its sample value is left out.
-  const invoicePayer = payer.trim() === SAMPLE.payer ? "" : payer.trim();
-  const invoiceAmount = amount === SAMPLE.amount && !invoicePayer ? 0 : amount;
-  const sellerGstin = from.gstin.trim().toUpperCase() === SAMPLE.gstin ? "" : validGstin(from.gstin);
+  const invoicePayer = payer.trim();
+  const invoiceAmount = amount;
+  const sellerGstin = validGstin(from.gstin);
+
+  function check(): boolean {
+    const e: string[] = [];
+    if (!from.name.trim()) e.push("Add your business name.");
+    if (!payer.trim()) e.push("Add who paid you.");
+    if (amount <= 0) e.push("Add the amount received.");
+    if (!meta.number.trim()) {
+      e.push("Add a receipt number.");
+      setMore(true);
+    }
+    setErrors(e);
+    if (e.length) posthog.capture("receipt_validation_failed", { source, count: e.length });
+    return !e.length;
+  }
+
+  function makeAnother() {
+    setPayer("");
+    setAmountText("");
+    setReference("");
+    setAgainst("");
+    setNotes("");
+    setMeta({ number: nextDocNumber("receipt", FIRST_NUMBER), date: "" });
+    setDownloaded(false);
+    setResumed(false);
+    if (paid) savePayDraft(source, null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   // After a successful download or share: keep the details for the invoice
   // editor and offer the invoice.
   function finished() {
-    const businessName = from.name.trim() === SAMPLE.name ? "" : from.name.trim();
+    rememberDocNumber("receipt", meta.number);
+    const businessName = from.name.trim();
     if (user && (invoicePayer || invoiceAmount > 0 || businessName)) {
       saveReceiptHandoff({
         uid: user.uid,
         payer: invoicePayer,
         amount: invoiceAmount,
-        description: notes.trim() === SAMPLE.notes ? "" : notes.trim(),
+        description: notes.trim(),
         businessName,
         gstin: sellerGstin,
         source,
@@ -332,6 +357,7 @@ export default function PaymentReceiptGenerator({
   }
 
   async function requestAction(action: "download" | "share") {
+    if (!check()) return;
     if (paid) {
       saveDraft();
       const ok = await unlockDoc(
@@ -351,55 +377,68 @@ export default function PaymentReceiptGenerator({
     posthog.capture("receipt_download_gated", { source, action, amount, mode });
   }
 
-  const field =
-    "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
-  const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
   const checking = !paid && user === undefined;
+
+  // On the payment-app pages the reference is what proves the payment, so it stays in view there.
+  const referenceField = (
+    <div>
+      <label className={LABEL} htmlFor="rc-reference">UPI reference / UTR</label>
+      <input id="rc-reference" className={FIELD} value={reference} placeholder="12-digit UTR or transaction ID" onChange={(e) => setReference(e.target.value)} />
+    </div>
+  );
 
   return (
     <div className="my-8 grid gap-6 lg:grid-cols-2">
       {/* FORM */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-2 gap-2.5">
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid gap-x-2.5 sm:grid-cols-2">
           <div>
-            <label className={label}>Your business name</label>
-            <input className={field} value={from.name} onChange={(e) => setFrom({ ...from, name: e.target.value })} />
+            <label className={LABEL} htmlFor="rc-name">Your business name</label>
+            <input id="rc-name" className={FIELD} value={from.name} placeholder="Sharma Traders" autoComplete="organization"
+              onChange={(e) => setFrom({ ...from, name: e.target.value })} />
           </div>
           <div>
-            <label className={label}>Your GSTIN (optional)</label>
-            <input className={field} value={from.gstin} onChange={(e) => setFrom({ ...from, gstin: e.target.value })} />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Receipt number</label>
-            <input className={field} value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
+            <label className={LABEL} htmlFor="rc-payer">Received from</label>
+            <input id="rc-payer" className={FIELD} value={payer} placeholder="Suresh Kumar" onChange={(e) => setPayer(e.target.value)} />
           </div>
           <div>
-            <label className={label}>Date</label>
-            <input type="date" className={field} value={meta.date} onChange={(e) => setMeta({ ...meta, date: e.target.value })} />
-          </div>
-        </div>
-        <label className={label}>Received from</label>
-        <input className={field} value={payer} onChange={(e) => setPayer(e.target.value)} />
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Amount received (₹)</label>
-            <input type="number" inputMode="decimal" className={field} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} />
+            <label className={LABEL} htmlFor="rc-amount">Amount received ₹</label>
+            <input id="rc-amount" type="number" inputMode="decimal" min="0" step="any" className={FIELD} value={amountText} placeholder="2500"
+              onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div>
-            <label className={label}>Payment mode</label>
-            <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
+            <label className={LABEL} htmlFor="rc-mode">Paid by</label>
+            <select id="rc-mode" className={FIELD} value={mode} onChange={(e) => setMode(e.target.value)}>
               {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
         </div>
-        <label className={label}>UPI reference / UTR (recommended)</label>
-        <input className={field} value={reference} placeholder="12-digit UTR or transaction ID" onChange={(e) => setReference(e.target.value)} />
-        <label className={label}>Against invoice (optional)</label>
-        <input className={field} value={against} onChange={(e) => setAgainst(e.target.value)} />
-        <label className={label}>Towards / notes</label>
-        <textarea className={field + " h-20 resize-none"} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        {paid ? null : referenceField}
+
+        <MoreDetails open={more} onToggle={setMore} what={`Date, receipt number, GSTIN, ${paid ? "UTR, " : ""}invoice number, notes`}>
+          <div className="grid gap-x-2.5 sm:grid-cols-2">
+            <div>
+              <label className={LABEL} htmlFor="rc-date">Date</label>
+              <input id="rc-date" type="date" className={FIELD} value={meta.date} onChange={(e) => setMeta({ ...meta, date: e.target.value })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="rc-number">Receipt number</label>
+              <input id="rc-number" className={FIELD} value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="rc-gstin">Your GSTIN</label>
+              <input id="rc-gstin" className={FIELD} value={from.gstin} maxLength={15} placeholder="27ABCDE1234F1Z5"
+                onChange={(e) => setFrom({ ...from, gstin: e.target.value.toUpperCase() })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="rc-against">Against invoice</label>
+              <input id="rc-against" className={FIELD} value={against} placeholder="INV-001" onChange={(e) => setAgainst(e.target.value)} />
+            </div>
+          </div>
+          {paid ? referenceField : null}
+          <label className={LABEL} htmlFor="rc-notes">Towards / notes</label>
+          <textarea id="rc-notes" className={FIELD + " h-20 resize-none"} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </MoreDetails>
       </div>
 
       {/* PREVIEW */}
@@ -414,7 +453,7 @@ export default function PaymentReceiptGenerator({
           <div className="flex items-start justify-between bg-[#0f1f5c] px-5 py-4 text-white">
             <div>
               <h4 className="text-xl font-bold">{from.name || "Your Business"}</h4>
-              <div className="text-xs opacity-80">GSTIN: {from.gstin || "-"}</div>
+              {from.gstin.trim() ? <div className="text-xs opacity-80">GSTIN: {from.gstin}</div> : null}
             </div>
             <div className="text-right">
               <div className="text-xs opacity-80">PAYMENT RECEIPT</div>
@@ -482,7 +521,8 @@ export default function PaymentReceiptGenerator({
             {busy === "share" ? "Preparing…" : canShareFiles ? "Share on WhatsApp / more" : "Share PDF"}
           </button>
         </div>
-        <p className="mt-2 text-[12.5px] text-slate-500">
+        <FormErrors errors={errors} />
+        <p className="mt-2 text-[13px] text-slate-500">
           {paid
             ? "₹10 for this receipt, or 20 downloads for ₹100. Pay by UPI, no account needed."
             : user
@@ -521,11 +561,11 @@ export default function PaymentReceiptGenerator({
             payer={invoicePayer}
             amount={invoiceAmount}
             date={meta.date}
-            description={notes.trim() === SAMPLE.notes ? "" : notes.trim()}
+            description={notes.trim()}
             mode={mode}
             reference={reference.trim()}
             receiptNumber={meta.number.trim()}
-            businessName={from.name.trim() === SAMPLE.name ? "" : from.name.trim()}
+            businessName={from.name.trim()}
             sellerGstin={sellerGstin}
             source={source}
           />
@@ -553,6 +593,7 @@ export default function PaymentReceiptGenerator({
             </div>
           </div>
         ) : null}
+        {downloaded ? <MakeAnother onClick={makeAnother} /> : null}
       </div>
     </div>
   );

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import posthog from "posthog-js";
 import { readPayDraft, savePayDraft, unlockDoc } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
+import { FIELD, FormErrors, LABEL, MoreDetails } from "../components/ToolForm";
+import { todayISO } from "../../lib/payments";
 
 /**
  * Rent Receipt Generator. Filling in and previewing is open to all; the PDF,
@@ -64,15 +66,18 @@ function monthRange(from: string, to: string) {
 }
 
 export default function RentReceiptGenerator() {
-  const [tenant, setTenant] = useState("Ankit Sharma");
-  const [landlord, setLandlord] = useState("Mrs. Priya Verma");
+  const [tenant, setTenant] = useState("");
+  const [landlord, setLandlord] = useState("");
   const [pan, setPan] = useState("");
-  const [rent, setRent] = useState(25000);
-  const [address, setAddress] = useState("Flat 402, Green Meadows, Koramangala, Bengaluru 560034");
+  const [rentText, setRentText] = useState("");
+  const rent = Number(rentText) || 0;
+  const [address, setAddress] = useState("");
   const [mode, setMode] = useState("UPI");
   const [from, setFrom] = useState("2025-04");
   const [to, setTo] = useState("2026-03");
   const [downloading, setDownloading] = useState(false);
+  const [more, setMore] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
 
   const months = useMemo(() => monthRange(from, to), [from, to]);
   const first = months[0];
@@ -81,12 +86,19 @@ export default function RentReceiptGenerator() {
   // Paying can reload the page on a phone: bring back what was typed.
   useEffect(() => {
     const d = readPayDraft<{ tenant: string; landlord: string; pan: string; rent: number; address: string; mode: string; from: string; to: string }>("rent");
-    if (!d) return;
     /* eslint-disable react-hooks/set-state-in-effect */
+    if (!d) {
+      // This financial year so far. Set here, not in useState, so the server's date can't cause a mismatch.
+      const now = todayISO().slice(0, 7);
+      const [y, m] = now.split("-").map(Number);
+      setFrom(`${m < 4 ? y - 1 : y}-04`);
+      setTo(now);
+      return;
+    }
     setTenant(d.tenant);
     setLandlord(d.landlord);
     setPan(d.pan);
-    setRent(d.rent);
+    setRentText(d.rent ? String(d.rent) : "");
     setAddress(d.address);
     setMode(d.mode);
     setFrom(d.from);
@@ -94,7 +106,19 @@ export default function RentReceiptGenerator() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  function check(): boolean {
+    const e: string[] = [];
+    if (!tenant.trim()) e.push("Add the tenant's name.");
+    if (!landlord.trim()) e.push("Add the landlord's name.");
+    if (rent <= 0) e.push("Add the monthly rent.");
+    if (!address.trim()) e.push("Add the address of the rented home.");
+    setErrors(e);
+    if (e.length) posthog.capture("receipt_validation_failed", { source: "rent_receipt_generator", count: e.length });
+    return !e.length;
+  }
+
   async function downloadPdf() {
+    if (!check()) return;
     setDownloading(true);
     try {
       savePayDraft("rent", { tenant, landlord, pan, rent, address, mode, from, to });
@@ -181,54 +205,50 @@ export default function RentReceiptGenerator() {
     }
   }
 
-  const field =
-    "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
-  const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
-
   return (
     <div className="my-8 grid gap-6 lg:grid-cols-2">
       {/* FORM */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid gap-x-2.5 sm:grid-cols-2">
+          <div>
+            <label className={LABEL} htmlFor="rr-tenant">Tenant name</label>
+            <input id="rr-tenant" className={FIELD} value={tenant} placeholder="Ankit Sharma" onChange={(e) => setTenant(e.target.value)} />
+          </div>
+          <div>
+            <label className={LABEL} htmlFor="rr-landlord">Landlord name</label>
+            <input id="rr-landlord" className={FIELD} value={landlord} placeholder="Priya Verma" onChange={(e) => setLandlord(e.target.value)} />
+          </div>
+        </div>
+        <label className={LABEL} htmlFor="rr-rent">Monthly rent ₹</label>
+        <input id="rr-rent" type="number" inputMode="decimal" min="0" step="any" className={FIELD} value={rentText} placeholder="8000"
+          onChange={(e) => setRentText(e.target.value)} />
+        <label className={LABEL} htmlFor="rr-address">Address of the rented home</label>
+        <input id="rr-address" className={FIELD} value={address} placeholder="Flat 402, Green Meadows, Indore 452001" onChange={(e) => setAddress(e.target.value)} />
         <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Tenant name (paid by)</label>
-            <input className={field} value={tenant} onChange={(e) => setTenant(e.target.value)} />
+          <div className="min-w-0">
+            <label className={LABEL} htmlFor="rr-from">From</label>
+            <input id="rr-from" type="month" className={`${FIELD} max-sm:px-2`} value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
-          <div>
-            <label className={label}>Landlord name</label>
-            <input className={field} value={landlord} onChange={(e) => setLandlord(e.target.value)} />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Monthly rent (₹)</label>
-            <input type="number" className={field} value={rent}
-              onChange={(e) => setRent(Number(e.target.value) || 0)} />
-          </div>
-          <div>
-            <label className={label}>Landlord PAN (optional)</label>
-            <input className={field} value={pan} placeholder="required if rent &gt; ₹1L/yr"
-              onChange={(e) => setPan(e.target.value.toUpperCase())} />
+          <div className="min-w-0">
+            <label className={LABEL} htmlFor="rr-to">To</label>
+            <input id="rr-to" type="month" className={`${FIELD} max-sm:px-2`} value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
-        <label className={label}>Rented property address</label>
-        <input className={field} value={address} onChange={(e) => setAddress(e.target.value)} />
-        <div className="grid grid-cols-3 gap-2.5">
-          <div>
-            <label className={label}>From</label>
-            <input type="month" className={field} value={from} onChange={(e) => setFrom(e.target.value)} />
+
+        <MoreDetails open={more} onToggle={setMore} what="Landlord PAN (needed for HRA if rent is above ₹1 lakh a year), paid by">
+          <div className="grid gap-x-2.5 sm:grid-cols-2">
+            <div>
+              <label className={LABEL} htmlFor="rr-pan">Landlord PAN</label>
+              <input id="rr-pan" className={FIELD} value={pan} maxLength={10} placeholder="ABCDE1234F" onChange={(e) => setPan(e.target.value.toUpperCase())} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="rr-mode">Paid by</label>
+              <select id="rr-mode" className={FIELD} value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option>UPI</option><option>Bank transfer</option><option>Cash</option><option>Cheque</option>
+              </select>
+            </div>
           </div>
-          <div>
-            <label className={label}>To</label>
-            <input type="month" className={field} value={to} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <div>
-            <label className={label}>Paid by</label>
-            <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option>UPI</option><option>Bank transfer</option><option>Cash</option><option>Cheque</option>
-            </select>
-          </div>
-        </div>
+        </MoreDetails>
         <p className="mt-3 rounded-lg border border-[#e0eaff] bg-[#eff4ff] px-3 py-2 text-[12.5px] text-[#1d4ed8]">
           Generates <b>{months.length} receipt{months.length === 1 ? "" : "s"}</b>
           {first ? ` (${first.label} to ${months[months.length - 1].label})` : ""}, one per month,
@@ -278,7 +298,8 @@ export default function RentReceiptGenerator() {
             Need a GST invoice too? →
           </a>
         </div>
-        <p className="mt-2 text-[12.5px] text-slate-500">
+        <FormErrors errors={errors} />
+        <p className="mt-2 text-[13px] text-slate-500">
           ₹10 for all {months.length} month{months.length === 1 ? "" : "s"} in one PDF. Pay by UPI, no login needed. Tip: a landlord&apos;s PAN is required for HRA claims when annual rent exceeds ₹1,00,000.
         </p>
       </div>

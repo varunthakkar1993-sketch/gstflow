@@ -8,6 +8,8 @@ import { GSTIN_RE, normalizeGSTIN, validateGSTIN, validateHSN } from "../../lib/
 import { INVOICE_FROM_DRAFT_HREF, saveInvoiceHandoff } from "../../lib/invoice-handoff";
 import { openWhatsApp, readPayDraft, savePayDraft, unlockDoc, type DocAction } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
+import { CELL_LABEL, FIELD, FormErrors, LABEL, MakeAnother, MoreDetails } from "../components/ToolForm";
+import { nextDocNumber, rememberDocNumber } from "../../lib/doc-number";
 
 /**
  * GST Invoice Generator. Anyone can fill in and preview an invoice; downloading
@@ -20,6 +22,9 @@ import PreviewMark from "../components/PreviewMark";
 
 type Item = { id: number; desc: string; hsn: string; qty: string; rate: string; gst: number };
 type Errors = Partial<Record<"name" | "gstin" | "client" | "clientGstin" | "number" | "items" | "hsn" | "tax", string>>;
+
+const FIRST_NUMBER = "INV-001";
+const blankItem = (id: number, gst = 18): Item => ({ id, desc: "", hsn: "", qty: "1", rate: "", gst });
 
 const PAGE_URL = "https://paavti.com/gst-invoice-generator";
 const SOURCE = "gst_invoice_generator";
@@ -34,19 +39,22 @@ const stateName = (code: string) => stateByCode(code)?.name || "";
 
 export default function InvoiceGenerator() {
   const [from, setFrom] = useState({ name: "", gstin: "", address: "", state: "27", upi: "" });
-  const [to, setTo] = useState({ name: "", gstin: "", address: "", state: "27" });
-  const [meta, setMeta] = useState({ number: "INV-001", date: "" });
-  const [items, setItems] = useState<Item[]>([{ id: 1, desc: "", hsn: "", qty: "1", rate: "", gst: 18 }]);
+  // An empty state means the same state as the seller, until the client's is chosen.
+  const [client, setClient] = useState({ name: "", gstin: "", address: "", state: "" });
+  const to = { ...client, state: client.state || from.state };
+  const [meta, setMeta] = useState({ number: FIRST_NUMBER, date: "" });
+  const [items, setItems] = useState<Item[]>([blankItem(1)]);
   const [qr, setQr] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState<null | "download" | "share">(null);
+  const [more, setMore] = useState(false);
   const idRef = useRef(2);
 
   // Set today's date on the client to avoid a hydration mismatch.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMeta((m) => (m.date ? m : { ...m, date: todayISO() }));
+    setMeta((m) => (m.date ? m : { number: nextDocNumber("invoice", m.number), date: todayISO() }));
   }, []);
 
   // Paying can reload the page on a phone: bring back what was typed.
@@ -55,7 +63,7 @@ export default function InvoiceGenerator() {
     if (!d) return;
     /* eslint-disable react-hooks/set-state-in-effect */
     setFrom(d.from);
-    setTo(d.to);
+    setClient(d.to);
     setMeta(d.meta);
     setItems(d.items);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -123,7 +131,7 @@ export default function InvoiceGenerator() {
   const addItem = () =>
     setItems((prev) => [
       ...prev,
-      { id: idRef.current++, desc: "", hsn: "", qty: "1", rate: "", gst: prev[prev.length - 1]?.gst ?? 18 },
+      blankItem(idRef.current++, prev[prev.length - 1]?.gst),
     ]);
   const removeItem = (id: number) =>
     setItems((prev) => (prev.length === 1 ? prev : prev.filter((it) => it.id !== id)));
@@ -132,16 +140,17 @@ export default function InvoiceGenerator() {
     const e: Errors = {};
     if (!from.name.trim()) e.name = "Add your business name.";
     if (validateGSTIN(from.gstin)) e.gstin = validateGSTIN(from.gstin);
-    if (!to.name.trim()) e.client = "Add your client's name.";
-    if (validateGSTIN(to.gstin)) e.clientGstin = validateGSTIN(to.gstin);
+    if (!to.name.trim()) e.client = "Add your customer's name.";
+    if (validateGSTIN(to.gstin)) e.clientGstin = `Customer GSTIN: ${validateGSTIN(to.gstin)}`;
     if (!/^[A-Za-z0-9/-]{1,16}$/.test(meta.number.trim()))
-      e.number = "Up to 16 characters: letters, numbers, - and / only.";
+      e.number = "Invoice number: up to 16 characters, using letters, numbers, - and / only.";
     if (!lines.length || lines.some((it) => !it.desc.trim() || lineAmount(it) <= 0))
-      e.items = "Give every item a description, quantity and rate.";
+      e.items = "Give every item a name, quantity and rate.";
     if (lines.some((it) => validateHSN(it.hsn))) e.hsn = validateHSN(lines.find((it) => validateHSN(it.hsn))!.hsn);
     if (tax > 0 && !from.gstin.trim())
       e.tax = "Only GST-registered businesses can charge GST. Add your GSTIN, or set GST to 0%.";
     setErrors(e);
+    if (e.clientGstin || e.number || e.hsn) setMore(true);
     const failed = Object.keys(e);
     if (failed.length) posthog.capture("invoice_validation_failed", { source: SOURCE, fields: failed });
     return !failed.length;
@@ -287,8 +296,22 @@ export default function InvoiceGenerator() {
     has_client_gstin: !!to.gstin.trim(),
   });
 
+  function makeAnother() {
+    setClient({ name: "", gstin: "", address: "", state: "" });
+    setItems([blankItem(idRef.current++, items[0]?.gst)]);
+    setMeta({ number: nextDocNumber("invoice", FIRST_NUMBER), date: todayISO() });
+    setDone(null);
+    savePayDraft("invoice", null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function markDone(how: "download" | "share") {
+    rememberDocNumber("invoice", meta.number);
+    setDone(how);
+  }
+
   function unlock(action: DocAction) {
-    savePayDraft("invoice", { from, to, meta, items });
+    savePayDraft("invoice", { from, to: client, meta, items });
     return unlockDoc(
       { type: "invoice", number: meta.number, seller: from.name, party: to.name, date: meta.date, total },
       action,
@@ -302,7 +325,7 @@ export default function InvoiceGenerator() {
     try {
       if (!(await unlock("download"))) return;
       (await buildPdf()).save(fileName);
-      setDone("download");
+      markDone("download");
       posthog.capture("invoice_pdf_downloaded", eventProps());
     } finally {
       setBusy(false);
@@ -317,7 +340,7 @@ export default function InvoiceGenerator() {
       try {
         const file = new File([(await buildPdf()).output("blob")], fileName, { type: "application/pdf" });
         await navigator.share({ files: [file], title: `Invoice ${meta.number}` });
-        setDone("share");
+        markDone("share");
         posthog.capture("invoice_shared", { ...eventProps(), via: "file" });
       } catch {
         // Share sheet dismissed.
@@ -329,13 +352,13 @@ export default function InvoiceGenerator() {
     const message = [
       `*Invoice ${meta.number}* from ${from.name.trim()}`,
       `For: ${to.name.trim()}`,
-      ...lines.map((it) => `• ${it.desc.trim()}: ${rs(lineAmount(it))} + ${it.gst}% GST`),
+      ...lines.map((it) => `• ${it.desc.trim()}: ${rs(lineAmount(it))}${it.gst ? ` + ${it.gst}% GST` : ""}`),
       `*Total: ${rs(total)}*`,
       from.upi.trim() ? `Pay by UPI: ${from.upi.trim()}` : "",
       `\nMade with Paavti: ${PAGE_URL}`,
     ].filter(Boolean);
     openWhatsApp(`https://wa.me/?text=${encodeURIComponent(message.join("\n"))}`);
-    setDone("share");
+    markDone("share");
     posthog.capture("invoice_shared", { ...eventProps(), via: "whatsapp_text" });
   }
 
@@ -386,10 +409,6 @@ export default function InvoiceGenerator() {
     window.location.href = signedIn ? INVOICE_FROM_DRAFT_HREF : SIGNUP_HREF;
   }
 
-  const field =
-    "w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal normal-case text-[#0f1f5c] focus:border-[#2563eb] focus:outline-none";
-  const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
-  const h3 = "mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500";
   const err = (msg?: string) => (msg ? <p className="mt-1 text-[12.5px] text-red-600">{msg}</p> : null);
   const stateOptions = GST_STATES.map((s) => (
     <option key={s.code} value={s.code}>{s.name} ({s.code})</option>
@@ -398,96 +417,59 @@ export default function InvoiceGenerator() {
   return (
     <div className="my-8 grid gap-6 lg:grid-cols-2">
       {/* ---------- FORM ---------- */}
-      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className={h3}>1. Your business</h2>
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="grid gap-x-2.5 sm:grid-cols-2">
           <div>
-            <label className={label} htmlFor="inv-name">Business name</label>
-            <input id="inv-name" className={field} value={from.name} placeholder="Sharma Traders"
+            <label className={LABEL} htmlFor="inv-name">Your business name</label>
+            <input id="inv-name" className={FIELD} value={from.name} placeholder="Sharma Traders" autoComplete="organization"
               onChange={(e) => setFrom({ ...from, name: e.target.value })} />
             {err(errors.name)}
           </div>
           <div>
-            <label className={label} htmlFor="inv-gstin">Your GSTIN</label>
-            <input id="inv-gstin" className={field} value={from.gstin} placeholder="27ABCDE1234F1Z5" maxLength={15}
+            <label className={LABEL} htmlFor="inv-gstin">Your GSTIN</label>
+            <input id="inv-gstin" className={FIELD} value={from.gstin} placeholder="27ABCDE1234F1Z5" maxLength={15}
               onChange={(e) => setFrom(withGstin(from, e.target.value))} />
             {err(errors.gstin)}
           </div>
           <div>
-            <label className={label} htmlFor="inv-state">Your state</label>
-            <select id="inv-state" className={field} value={from.state}
+            <label className={LABEL} htmlFor="inv-state">Your state</label>
+            <select id="inv-state" className={FIELD} value={from.state}
               onChange={(e) => setFrom({ ...from, state: e.target.value })}>{stateOptions}</select>
           </div>
           <div>
-            <label className={label} htmlFor="inv-upi">UPI ID (optional, adds a QR)</label>
-            <input id="inv-upi" className={field} value={from.upi} placeholder="name@bank"
-              onChange={(e) => setFrom({ ...from, upi: e.target.value })} />
-          </div>
-        </div>
-        <label className={label} htmlFor="inv-address">Your address</label>
-        <input id="inv-address" className={field} value={from.address} placeholder="14, MG Road, Pune 411001"
-          onChange={(e) => setFrom({ ...from, address: e.target.value })} />
-
-        <h2 className={`mt-6 ${h3}`}>2. Client and invoice</h2>
-        <div className="grid gap-x-2.5 sm:grid-cols-2">
-          <div>
-            <label className={label} htmlFor="inv-client">Client name</label>
-            <input id="inv-client" className={field} value={to.name} placeholder="Verma Enterprises"
-              onChange={(e) => setTo({ ...to, name: e.target.value })} />
+            <label className={LABEL} htmlFor="inv-client">Customer name</label>
+            <input id="inv-client" className={FIELD} value={to.name} placeholder="Verma Enterprises"
+              onChange={(e) => setClient({ ...client, name: e.target.value })} />
             {err(errors.client)}
           </div>
-          <div>
-            <label className={label} htmlFor="inv-client-gstin">Client GSTIN (if registered)</label>
-            <input id="inv-client-gstin" className={field} value={to.gstin} placeholder="29FGHIJ5678K1Z3" maxLength={15}
-              onChange={(e) => setTo(withGstin(to, e.target.value))} />
-            {err(errors.clientGstin)}
-          </div>
         </div>
-        <label className={label} htmlFor="inv-client-address">Client address</label>
-        <input id="inv-client-address" className={field} value={to.address} placeholder="22, FC Road, Pune 411004"
-          onChange={(e) => setTo({ ...to, address: e.target.value })} />
-        <label className={label} htmlFor="inv-client-state">Client state (place of supply)</label>
-        <select id="inv-client-state" className={field} value={to.state}
-          onChange={(e) => setTo({ ...to, state: e.target.value })}>{stateOptions}</select>
-        <div className="grid gap-x-2.5 sm:grid-cols-2">
-          <div>
-            <label className={label} htmlFor="inv-number">Invoice number</label>
-            <input id="inv-number" className={field} value={meta.number} maxLength={16}
-              onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
-            {err(errors.number)}
-          </div>
-          <div>
-            <label className={label} htmlFor="inv-date">Invoice date</label>
-            <input id="inv-date" type="date" className={field} value={meta.date}
-              onChange={(e) => setMeta({ ...meta, date: e.target.value })} />
-          </div>
-        </div>
+        <label className={LABEL} htmlFor="inv-client-state">Customer's state</label>
+        <select id="inv-client-state" className={FIELD} value={to.state}
+          onChange={(e) => setClient({ ...client, state: e.target.value })}>{stateOptions}</select>
 
-        <h2 className={`mb-2 mt-6 ${h3}`}>3. Items</h2>
-        <div className="space-y-3">
+        <h2 className="mb-2 mt-5 text-sm font-semibold text-slate-700">Items</h2>
+        <div className="space-y-2.5">
           {items.map((it, i) => (
             <div key={it.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="flex gap-2">
-                <input aria-label={`Item ${i + 1} description`} className={field} value={it.desc} placeholder="Item or service"
+                <input aria-label={`Item ${i + 1} description`} className={FIELD} value={it.desc} placeholder="Item or work"
                   onChange={(e) => updateItem(it.id, { desc: e.target.value })} />
-                <button type="button" aria-label={`Remove item ${i + 1}`} onClick={() => removeItem(it.id)} disabled={items.length === 1}
-                  className="h-9 w-9 shrink-0 rounded-md bg-red-100 text-red-700 hover:bg-red-200 disabled:opacity-40">×</button>
+                {items.length > 1 ? (
+                  <button type="button" aria-label={`Remove item ${i + 1}`} onClick={() => removeItem(it.id)}
+                    className="h-11 w-11 shrink-0 rounded-md bg-red-100 text-red-700 hover:bg-red-200 sm:h-9 sm:w-9">×</button>
+                ) : null}
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <label className="text-[11px] font-semibold uppercase text-slate-500">HSN/SAC
-                  <input className={field} inputMode="numeric" value={it.hsn} placeholder="9403"
-                    onChange={(e) => updateItem(it.id, { hsn: e.target.value })} />
-                </label>
-                <label className="text-[11px] font-semibold uppercase text-slate-500">Qty
-                  <input className={field} type="number" min="0" step="any" value={it.qty}
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <label className={CELL_LABEL}>Qty
+                  <input className={FIELD} type="number" inputMode="decimal" min="0" step="any" value={it.qty} onFocus={(e) => e.target.select()}
                     onChange={(e) => updateItem(it.id, { qty: e.target.value })} />
                 </label>
-                <label className="text-[11px] font-semibold uppercase text-slate-500">Rate ₹
-                  <input className={field} type="number" min="0" step="any" value={it.rate} placeholder="0"
+                <label className={CELL_LABEL}>Rate ₹
+                  <input className={FIELD} type="number" inputMode="decimal" min="0" step="any" value={it.rate} placeholder="500"
                     onChange={(e) => updateItem(it.id, { rate: e.target.value })} />
                 </label>
-                <label className="text-[11px] font-semibold uppercase text-slate-500">GST
-                  <select className={field} value={it.gst} onChange={(e) => updateItem(it.id, { gst: Number(e.target.value) })}>
+                <label className={CELL_LABEL}>GST
+                  <select className={FIELD} value={it.gst} onChange={(e) => updateItem(it.id, { gst: Number(e.target.value) })}>
                     {GST_RATES.map((g) => <option key={g} value={g}>{g}%</option>)}
                   </select>
                 </label>
@@ -496,15 +478,55 @@ export default function InvoiceGenerator() {
           ))}
         </div>
         {err(errors.items)}
-        {err(errors.hsn)}
         <button type="button" onClick={addItem}
-          className="mt-2.5 w-full rounded-lg border border-dashed border-[#2563eb] bg-[#eff4ff] py-2 text-sm font-semibold text-[#1d4ed8] hover:bg-[#dbe6ff]">
-          + Add line item
+          className="mt-2.5 w-full rounded-lg border border-dashed border-[#2563eb] bg-[#eff4ff] py-2.5 text-sm font-semibold text-[#1d4ed8] hover:bg-[#dbe6ff]">
+          + Add item
         </button>
-        <p className="mt-3 text-[12.5px] text-slate-500">
-          Not sure of the code or rate? Use the{" "}
-          <a className="text-[#2563eb] underline" href="/gst-rate-finder" target="_blank" rel="noopener">GST rate finder</a>.
-        </p>
+
+        <MoreDetails open={more} onToggle={setMore} what="Addresses, HSN code, customer GSTIN, UPI QR, invoice number, date">
+          <div className="grid gap-x-2.5 sm:grid-cols-2">
+            {items.map((it, i) => (
+              <div key={it.id}>
+                <label className={LABEL} htmlFor={`inv-hsn-${it.id}`}>
+                  {items.length > 1 ? `HSN/SAC code, item ${i + 1}` : "HSN/SAC code"}
+                </label>
+                <input id={`inv-hsn-${it.id}`} className={FIELD} inputMode="numeric" value={it.hsn} placeholder="9403"
+                  onChange={(e) => updateItem(it.id, { hsn: e.target.value })} />
+              </div>
+            ))}
+          </div>
+          {err(errors.hsn)}
+          <p className="mt-2 text-[12.5px] text-slate-500">
+            Not sure of the code or rate? Use the{" "}
+            <a className="text-[#2563eb] underline" href="/gst-rate-finder" target="_blank" rel="noopener">GST rate finder</a>.
+          </p>
+          <label className={LABEL} htmlFor="inv-client-gstin">Customer GSTIN</label>
+          <input id="inv-client-gstin" className={FIELD} value={to.gstin} placeholder="29FGHIJ5678K1Z3" maxLength={15}
+            onChange={(e) => setClient(withGstin(client, e.target.value))} />
+          {err(errors.clientGstin)}
+          <label className={LABEL} htmlFor="inv-client-address">Customer address</label>
+          <input id="inv-client-address" className={FIELD} value={to.address} placeholder="22, FC Road, Pune 411004"
+            onChange={(e) => setClient({ ...client, address: e.target.value })} />
+          <label className={LABEL} htmlFor="inv-address">Your address</label>
+          <input id="inv-address" className={FIELD} value={from.address} placeholder="14, MG Road, Pune 411001"
+            onChange={(e) => setFrom({ ...from, address: e.target.value })} />
+          <label className={LABEL} htmlFor="inv-upi">UPI ID, adds a QR to pay</label>
+          <input id="inv-upi" className={FIELD} value={from.upi} placeholder="name@bank" autoCapitalize="none"
+            onChange={(e) => setFrom({ ...from, upi: e.target.value })} />
+          <div className="grid gap-x-2.5 sm:grid-cols-2">
+            <div>
+              <label className={LABEL} htmlFor="inv-number">Invoice number</label>
+              <input id="inv-number" className={FIELD} value={meta.number} maxLength={16}
+                onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
+              {err(errors.number)}
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="inv-date">Invoice date</label>
+              <input id="inv-date" type="date" className={FIELD} value={meta.date}
+                onChange={(e) => setMeta({ ...meta, date: e.target.value })} />
+            </div>
+          </div>
+        </MoreDetails>
       </div>
 
       {/* ---------- LIVE PREVIEW ---------- */}
@@ -516,7 +538,7 @@ export default function InvoiceGenerator() {
               <div className="text-xl font-bold">{from.name || "Your business name"}</div>
               {from.address ? <div className="text-xs opacity-80">{from.address}</div> : null}
               <div className="text-xs opacity-80">{stateName(from.state)}</div>
-              <div className="text-xs opacity-80">GSTIN: {from.gstin || "-"}</div>
+              {from.gstin.trim() ? <div className="text-xs opacity-80">GSTIN: {from.gstin}</div> : null}
             </div>
             <div className="shrink-0 text-right">
               <div className="text-xs font-semibold">{title}</div>
@@ -528,7 +550,7 @@ export default function InvoiceGenerator() {
             <div className="mb-3 flex justify-between gap-4 text-[12.5px] text-slate-700">
               <div className="min-w-0 break-words">
                 <div className="text-[11px] uppercase text-slate-500">Bill to</div>
-                <div className="font-semibold">{to.name || "Your client"}</div>
+                <div className="font-semibold">{to.name || "Customer"}</div>
                 {to.address ? <div>{to.address}</div> : null}
                 {to.gstin ? <div>GSTIN: {to.gstin}</div> : null}
               </div>
@@ -591,14 +613,11 @@ export default function InvoiceGenerator() {
             Share on WhatsApp
           </button>
         </div>
-        {Object.keys(errors).length ? (
-          <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
-            {Object.values(errors).map((m) => <p key={m}>{m}</p>)}
-          </div>
-        ) : null}
+        <FormErrors errors={Object.values(errors)} />
         <p className="mt-2 text-[12.5px] text-slate-500">
           ₹10 for this invoice, or 20 downloads for ₹100. Pay by UPI, no login needed.
         </p>
+        {done ? <MakeAnother onClick={makeAnother} /> : null}
 
         <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4" role="status">
           <p className="font-semibold text-[#0f1f5c]">
