@@ -22,7 +22,6 @@ import { loadRazorpay } from '../../lib/razorpay-checkout';
  */
 
 const NOUN = { invoice: 'invoice', quotation: 'quotation', receipt: 'receipt' } as const;
-const NOUN_HI = { invoice: 'इनवॉइस', quotation: 'कोटेशन', receipt: 'रसीद' } as const;
 const READY_LABEL: Record<DocAction, string> = { download: 'Download PDF', share: 'Share now', email: 'Send email' };
 
 // Most checks finish sooner than this, so a paid download goes through without a flash.
@@ -206,11 +205,6 @@ export default function DocPaywall() {
             : view === 'error' ? 'Something is not right yet'
               : doc ? `Your ${NOUN[doc.type]} is ready. Pay to ${action} it.` : 'Buy downloads'}
         </h2>
-        {view === 'offer' && doc ? (
-          <p lang="hi" style={{ fontSize: 14.5, color: '#475569', margin: '5px 0 0' }}>
-            आपका {NOUN_HI[doc.type]} तैयार है। UPI से ₹{single.rupees} दें और PDF पाएँ।
-          </p>
-        ) : null}
 
         {error ? (
           <p role="alert" style={{ margin: '14px 0 0', padding: '10px 12px', borderRadius: 9, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 13.5, lineHeight: 1.5 }}>{error}</p>
