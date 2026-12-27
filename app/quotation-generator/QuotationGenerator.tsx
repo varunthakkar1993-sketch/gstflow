@@ -6,6 +6,8 @@ import { GST_RATES } from "../../lib/gst";
 import { formatDate, todayISO } from "../../lib/payments";
 import { openWhatsApp, readPayDraft, savePayDraft, unlockDoc, type DocAction } from "../../lib/doc-pay";
 import PreviewMark from "../components/PreviewMark";
+import { CELL_LABEL, FIELD, FormErrors, LABEL, MakeAnother, MoreDetails } from "../components/ToolForm";
+import { nextDocNumber, rememberDocNumber } from "../../lib/doc-number";
 
 /**
  * Quotation / Estimate Generator. Anyone can fill in and preview a quotation.
@@ -16,7 +18,11 @@ import PreviewMark from "../components/PreviewMark";
  * FunnelTracker's generic save prompt is suppressed on this page for that reason.
  */
 
-type Item = { id: number; desc: string; qty: number; rate: number; gst: number };
+type Item = { id: number; desc: string; qty: string; rate: string; gst: number };
+const FIRST_NUMBER = "QTN-001";
+// GST starts at 0: a shop without a GSTIN must not charge it.
+const blankItem = (id: number, gst = 0): Item => ({ id, desc: "", qty: "1", rate: "", gst });
+const VALID_DAYS = 15;
 const PAGE_URL = "https://paavti.com/quotation-generator";
 
 const inr = (n: number) =>
@@ -25,25 +31,25 @@ const rs = (n: number) =>
   "Rs. " + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function QuotationGenerator() {
-  const [from, setFrom] = useState({ name: "Rao Design Studio", gstin: "29ABCDE1234F1Z5", phone: "" });
-  const [to, setTo] = useState({ name: "Nimbus Tech Pvt Ltd", address: "" });
-  const [meta, setMeta] = useState({ number: "QTN-2026-014", date: "", valid: "" });
-  const [items, setItems] = useState<Item[]>([
-    { id: 1, desc: "Logo & brand identity design", qty: 1, rate: 25000, gst: 18 },
-    { id: 2, desc: "Website UI design (5 pages)", qty: 1, rate: 40000, gst: 18 },
-  ]);
-  const [notes, setNotes] = useState("50% advance to start, balance on delivery. Quotation valid for 15 days.");
+  const [from, setFrom] = useState({ name: "", gstin: "", phone: "" });
+  const [to, setTo] = useState({ name: "", address: "" });
+  const [meta, setMeta] = useState({ number: FIRST_NUMBER, date: "", valid: "" });
+  const [items, setItems] = useState<Item[]>([blankItem(1)]);
+  const [notes, setNotes] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [done, setDone] = useState<null | "download" | "share">(null);
-  const idRef = useRef(3);
+  const [more, setMore] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const idRef = useRef(2);
 
   // client-only dates to avoid hydration mismatch
   useEffect(() => {
     if (!meta.date) {
       const today = new Date();
-      const valid = new Date(today.getTime() + 15 * 864e5);
+      const valid = new Date(today.getTime() + VALID_DAYS * 864e5);
       setMeta((m) => ({
         ...m,
+        number: nextDocNumber("quotation", m.number),
         date: todayISO(today),
         valid: todayISO(valid),
       }));
@@ -64,26 +70,55 @@ export default function QuotationGenerator() {
     idRef.current = Math.max(0, ...d.items.map((it) => it.id)) + 1;
   }, []);
 
+  const lines = useMemo(
+    () => items.map((it) => ({ ...it, qty: Number(it.qty) || 0, rate: Number(it.rate) || 0 })).filter((it) => it.desc.trim() || it.rate),
+    [items],
+  );
   const { subtotal, tax, total } = useMemo(() => {
     let subtotal = 0;
     let tax = 0;
-    for (const it of items) {
-      const amt = (it.qty || 0) * (it.rate || 0);
+    for (const it of lines) {
+      const amt = it.qty * it.rate;
       subtotal += amt;
-      tax += (amt * (it.gst || 0)) / 100;
+      tax += (amt * it.gst) / 100;
     }
     return { subtotal, tax, total: subtotal + tax };
-  }, [items]);
+  }, [lines]);
 
   const updateItem = (id: number, key: keyof Item, value: string) =>
     setItems((prev) =>
       prev.map((it) =>
-        it.id === id ? { ...it, [key]: key === "desc" ? value : Number(value) || 0 } : it
+        it.id === id ? { ...it, [key]: key === "gst" ? Number(value) || 0 : value } : it
       )
     );
   const addItem = () =>
-    setItems((prev) => [...prev, { id: idRef.current++, desc: "New item", qty: 1, rate: 0, gst: 18 }]);
-  const removeItem = (id: number) => setItems((prev) => prev.filter((it) => it.id !== id));
+    setItems((prev) => [...prev, blankItem(idRef.current++, prev[prev.length - 1]?.gst)]);
+  const removeItem = (id: number) =>
+    setItems((prev) => (prev.length === 1 ? prev : prev.filter((it) => it.id !== id)));
+
+  function check(): boolean {
+    const e: string[] = [];
+    if (!from.name.trim()) e.push("Add your business name.");
+    if (!to.name.trim()) e.push("Add the customer's name.");
+    if (!lines.length || lines.some((it) => !it.desc.trim() || it.qty * it.rate <= 0))
+      e.push("Give every item a name, quantity and rate.");
+    if (!meta.number.trim()) {
+      e.push("Add a quotation number.");
+      setMore(true);
+    }
+    setErrors(e);
+    if (e.length) posthog.capture("quotation_validation_failed", { source: "quotation_generator", count: e.length });
+    return !e.length;
+  }
+
+  function makeAnother() {
+    setTo({ name: "", address: "" });
+    setItems([blankItem(idRef.current++, items[0]?.gst)]);
+    setMeta({ number: nextDocNumber("quotation", FIRST_NUMBER), date: "", valid: "" });
+    setDone(null);
+    savePayDraft("quotation", null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function unlock(action: DocAction) {
     savePayDraft("quotation", { from, to, meta, items, notes });
@@ -95,6 +130,7 @@ export default function QuotationGenerator() {
   }
 
   async function downloadPdf() {
+    if (!check()) return;
     setDownloading(true);
     try {
       if (!(await unlock("download"))) return;
@@ -159,8 +195,8 @@ export default function QuotationGenerator() {
 
       doc.setTextColor(...navy);
       doc.setFontSize(10);
-      for (const it of items) {
-        const amt = (it.qty || 0) * (it.rate || 0);
+      for (const it of lines) {
+        const amt = it.qty * it.rate;
         y += 22;
         doc.text(String(it.desc).slice(0, 42), M + 8, y);
         doc.text(String(it.qty), 350, y, { align: "right" });
@@ -215,10 +251,11 @@ export default function QuotationGenerator() {
 
       doc.save(`${meta.number || "quotation"}.pdf`);
       setDone("download");
+      rememberDocNumber("quotation", meta.number);
       posthog.capture("quotation_pdf_downloaded", {
         source: "quotation_generator",
         total,
-        item_count: items.length,
+        item_count: lines.length,
       });
     } finally {
       setDownloading(false);
@@ -226,85 +263,100 @@ export default function QuotationGenerator() {
   }
 
   async function shareWhatsApp() {
-    if (!(await unlock("share"))) return;
-    const lines = [
+    if (!check() || !(await unlock("share"))) return;
+    const message = [
       `*Quotation ${meta.number}* from ${from.name || "us"}`,
       `For: ${to.name || "-"}`,
-      ...items.map((it) => `• ${it.desc}: ${it.qty} x ${rs(it.rate)} + ${it.gst}% GST`),
+      ...lines.map((it) => `• ${it.desc}: ${it.qty} x ${rs(it.rate)}${it.gst ? ` + ${it.gst}% GST` : ""}`),
       `*Total: ${rs(total)}*`,
       meta.valid ? `Valid until ${formatDate(meta.valid)}` : "",
       notes ? `\n${notes}` : "",
       `\nMade with Paavti: ${PAGE_URL}`,
     ].filter(Boolean);
-    openWhatsApp(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`);
+    openWhatsApp(`https://wa.me/?text=${encodeURIComponent(message.join("\n"))}`);
     setDone((d) => d ?? "share");
-    posthog.capture("quotation_whatsapp_shared", { source: "quotation_generator", total, item_count: items.length });
+    rememberDocNumber("quotation", meta.number);
+    posthog.capture("quotation_whatsapp_shared", { source: "quotation_generator", total, item_count: lines.length });
   }
-
-  const field =
-    "w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#2563eb] focus:outline-none";
-  const label = "mb-1 mt-2.5 block text-[13px] font-semibold text-slate-600";
 
   return (
     <div className="my-8 grid gap-6 lg:grid-cols-2">
       {/* FORM */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-2 gap-2.5">
+      <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid gap-x-2.5 sm:grid-cols-2">
           <div>
-            <label className={label}>Your business name</label>
-            <input className={field} value={from.name} onChange={(e) => setFrom({ ...from, name: e.target.value })} />
+            <label className={LABEL} htmlFor="qt-name">Your business name</label>
+            <input id="qt-name" className={FIELD} value={from.name} placeholder="Rao Traders" autoComplete="organization"
+              onChange={(e) => setFrom({ ...from, name: e.target.value })} />
           </div>
           <div>
-            <label className={label}>Your GSTIN (optional)</label>
-            <input className={field} value={from.gstin} onChange={(e) => setFrom({ ...from, gstin: e.target.value.toUpperCase() })} />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Your phone (optional)</label>
-            <input className={field} inputMode="tel" placeholder="98XXXXXXXX" value={from.phone} onChange={(e) => setFrom({ ...from, phone: e.target.value })} />
-          </div>
-          <div>
-            <label className={label}>Quotation number</label>
-            <input className={field} value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
+            <label className={LABEL} htmlFor="qt-client">Customer name</label>
+            <input id="qt-client" className={FIELD} value={to.name} placeholder="Suresh Kumar"
+              onChange={(e) => setTo({ ...to, name: e.target.value })} />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className={label}>Client name</label>
-            <input className={field} value={to.name} onChange={(e) => setTo({ ...to, name: e.target.value })} />
-          </div>
-          <div>
-            <label className={label}>Valid until</label>
-            <input type="date" className={field} value={meta.valid} onChange={(e) => setMeta({ ...meta, valid: e.target.value })} />
-          </div>
-        </div>
-        <label className={label}>Client address (optional)</label>
-        <input className={field} value={to.address} onChange={(e) => setTo({ ...to, address: e.target.value })} />
 
-        <h3 className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Items</h3>
-        <div className="mb-1 grid grid-cols-[2fr_0.8fr_1fr_1fr_auto] gap-2 px-1 text-[11px] font-semibold uppercase text-slate-400">
-          <span>Description</span><span>Qty</span><span>Rate ₹</span><span>GST</span><span></span>
-        </div>
-        <div className="space-y-1.5">
-          {items.map((it) => (
-            <div key={it.id} className="grid grid-cols-[2fr_0.8fr_1fr_1fr_auto] items-center gap-2">
-              <input className={field} value={it.desc} onChange={(e) => updateItem(it.id, "desc", e.target.value)} />
-              <input className={field} type="number" value={it.qty} onChange={(e) => updateItem(it.id, "qty", e.target.value)} />
-              <input className={field} type="number" value={it.rate} onChange={(e) => updateItem(it.id, "rate", e.target.value)} />
-              <select className={field} value={it.gst} onChange={(e) => updateItem(it.id, "gst", e.target.value)}>
-                {GST_RATES.map((g) => <option key={g} value={g}>{g}%</option>)}
-              </select>
-              <button aria-label="Remove item" onClick={() => removeItem(it.id)} className="h-9 w-9 rounded-md bg-red-100 text-red-700 hover:bg-red-200">×</button>
+        <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-700">Items</h3>
+        <div className="space-y-2.5">
+          {items.map((it, i) => (
+            <div key={it.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex gap-2">
+                <input aria-label={`Item ${i + 1} name`} className={FIELD} value={it.desc} placeholder="Item or work"
+                  onChange={(e) => updateItem(it.id, "desc", e.target.value)} />
+                {items.length > 1 ? (
+                  <button type="button" aria-label={`Remove item ${i + 1}`} onClick={() => removeItem(it.id)}
+                    className="h-11 w-11 shrink-0 rounded-md bg-red-100 text-red-700 hover:bg-red-200 sm:h-9 sm:w-9">×</button>
+                ) : null}
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <label className={CELL_LABEL}>Qty
+                  <input className={FIELD} type="number" inputMode="decimal" min="0" step="any" value={it.qty} onFocus={(e) => e.target.select()}
+                    onChange={(e) => updateItem(it.id, "qty", e.target.value)} />
+                </label>
+                <label className={CELL_LABEL}>Rate ₹
+                  <input className={FIELD} type="number" inputMode="decimal" min="0" step="any" value={it.rate} placeholder="500"
+                    onChange={(e) => updateItem(it.id, "rate", e.target.value)} />
+                </label>
+                <label className={CELL_LABEL}>GST
+                  <select className={FIELD} value={it.gst} onChange={(e) => updateItem(it.id, "gst", e.target.value)}>
+                    {GST_RATES.map((g) => <option key={g} value={g}>{g}%</option>)}
+                  </select>
+                </label>
+              </div>
             </div>
           ))}
         </div>
-        <button onClick={addItem} className="mt-2.5 w-full rounded-lg border border-dashed border-[#2563eb] bg-[#eff4ff] py-2 text-sm font-semibold text-[#1d4ed8] hover:bg-[#e2e8ff]">
-          + Add line item
+        <button type="button" onClick={addItem} className="mt-2.5 w-full rounded-lg border border-dashed border-[#2563eb] bg-[#eff4ff] py-2.5 text-sm font-semibold text-[#1d4ed8] hover:bg-[#e2e8ff]">
+          + Add item
         </button>
 
-        <label className={label}>Notes &amp; terms</label>
-        <textarea className={field + " h-20 resize-none"} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <MoreDetails open={more} onToggle={setMore} what="Phone, GSTIN, address, quotation number, valid until, terms">
+          <div className="grid gap-x-2.5 sm:grid-cols-2">
+            <div>
+              <label className={LABEL} htmlFor="qt-phone">Your phone</label>
+              <input id="qt-phone" className={FIELD} inputMode="tel" placeholder="98XXXXXXXX" value={from.phone}
+                onChange={(e) => setFrom({ ...from, phone: e.target.value })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="qt-gstin">Your GSTIN</label>
+              <input id="qt-gstin" className={FIELD} value={from.gstin} maxLength={15} placeholder="27ABCDE1234F1Z5"
+                onChange={(e) => setFrom({ ...from, gstin: e.target.value.toUpperCase() })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="qt-number">Quotation number</label>
+              <input id="qt-number" className={FIELD} value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="qt-valid">Valid until</label>
+              <input id="qt-valid" type="date" className={FIELD} value={meta.valid} onChange={(e) => setMeta({ ...meta, valid: e.target.value })} />
+            </div>
+          </div>
+          <label className={LABEL} htmlFor="qt-address">Customer address</label>
+          <input id="qt-address" className={FIELD} value={to.address} onChange={(e) => setTo({ ...to, address: e.target.value })} />
+          <label className={LABEL} htmlFor="qt-notes">Notes and terms</label>
+          <textarea id="qt-notes" className={FIELD + " h-20 resize-none"} value={notes} placeholder="50% advance, balance on delivery"
+            onChange={(e) => setNotes(e.target.value)} />
+        </MoreDetails>
       </div>
 
       {/* PREVIEW */}
@@ -327,7 +379,7 @@ export default function QuotationGenerator() {
             <div className="mb-3 flex justify-between gap-4">
               <div className="text-[12.5px] text-slate-700">
                 <div className="text-[11px] uppercase text-slate-400">Quotation for</div>
-                {to.name || "Client"}
+                {to.name || "Customer"}
                 {to.address ? <div className="text-[11.5px] text-slate-500">{to.address}</div> : null}
               </div>
               <div className="text-right text-[12.5px] text-slate-700">
@@ -347,13 +399,13 @@ export default function QuotationGenerator() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((it) => (
+                  {(lines.length ? lines : [{ id: 0, desc: "", qty: 1, rate: 0, gst: 0 }]).map((it) => (
                     <tr key={it.id}>
-                      <td className="border-b border-slate-100 px-2 py-1.5">{it.desc}</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5">{it.desc || "Item or work"}</td>
                       <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.qty}</td>
                       <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr(it.rate)}</td>
                       <td className="border-b border-slate-100 px-2 py-1.5 text-right">{it.gst}%</td>
-                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr((it.qty || 0) * (it.rate || 0))}</td>
+                      <td className="border-b border-slate-100 px-2 py-1.5 text-right">{inr(it.qty * it.rate)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -386,9 +438,11 @@ export default function QuotationGenerator() {
             Share on WhatsApp
           </button>
         </div>
-        <p className="mt-2 text-[12.5px] text-slate-500">
+        <FormErrors errors={errors} />
+        <p className="mt-2 text-[13px] text-slate-500">
           ₹10 for this quotation, or 20 downloads for ₹100. Pay by UPI, no login needed.
         </p>
+        {done ? <MakeAnother onClick={makeAnother} /> : null}
 
         {done ? (
           <div className="mt-4 rounded-xl border border-[#bfd3ff] bg-[#eff4ff] p-4" role="status">

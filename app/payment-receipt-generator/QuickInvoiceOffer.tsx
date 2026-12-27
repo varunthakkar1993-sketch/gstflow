@@ -5,6 +5,7 @@ import posthog from "posthog-js";
 import type { User } from "firebase/auth";
 import { GST_RATES } from "../../lib/gst";
 import { INVOICE_FROM_RECEIPT_HREF } from "../../lib/receipt-handoff";
+import { formatDate } from "../../lib/payments";
 
 /**
  * Shown after a signed-in user downloads or shares a receipt: the invoice for
@@ -147,7 +148,7 @@ export default function QuickInvoiceOffer(props: {
         Receipt done. Need {sellerGstin ? "a GST invoice" : "an invoice"} for this payment too?
       </p>
       <p className="mt-1 text-[13px] text-slate-600">
-        We&apos;ve filled it in from your receipt: {rs(amount)} received on {date}
+        We&apos;ve filled it in from your receipt: {rs(amount)} received on {formatDate(date)}
         {sellerGstin ? ", GST included" : ""}. One tap saves it as paid. The PDF is ₹10.
       </p>
 
